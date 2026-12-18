@@ -1,8 +1,13 @@
 # Readable names for the 32-bit usages understood by the Speed Editor
 # remapper firmware (see src/remap_usages.h).
 #
+#   0x0001_0030/31/38  mouse X / Y / wheel     "Mouse X", "Mouse wheel"
 #   0x0007_xxxx        keyboard key            "C", "LCtrl", "F5", "Key Esc"
+#   0x0009_0001..0005  mouse buttons           "Mouse left", "Mouse back"
+#   0x000C_xxxx        media (consumer) key    "Play/Pause", "Volume up"
+#   0x000C_0238        horizontal mouse wheel  "Mouse pan"
 #   0xFF02_00kk        Speed Editor key        "CAM1", "CLOSE_UP", "SE ESC"
+#   0xFF03_0001..0003  jog wheel (source)      "Jog wheel", "Jog wheel +", "Jog wheel -"
 #   0xFF05_00bb        Speed Editor LED        "LED CAM1", "LED LIVE_OWR"
 #   0xFF05_0100..0102  JOG / SHTL / SCRL LEDs  "LED JOG"
 #   0xFFF1_000n        layer n (1..9)          "Layer 1"
@@ -36,6 +41,34 @@ PAGE_LAYER_STATE = 0xFFF60000
 
 NLAYERS = 10      # base layer (0) + layers 1..9
 NMACROS = 32
+
+# Jog wheel (sources), mouse and media keys (targets): name, usage,
+# other accepted names. Must match src/remap_usages.*.
+OTHER_USAGES = [
+    ("Jog wheel", 0xFF030001, []),
+    ("Jog wheel +", 0xFF030002, ["Jog wheel CW"]),
+    ("Jog wheel -", 0xFF030003, ["Jog wheel CCW"]),
+    ("Mouse X", 0x00010030, []),
+    ("Mouse Y", 0x00010031, []),
+    ("Mouse wheel", 0x00010038, ["Wheel"]),
+    ("Mouse pan", 0x000C0238, ["Mouse horizontal wheel", "Pan"]),
+    ("Mouse left", 0x00090001, ["Mouse button 1"]),
+    ("Mouse right", 0x00090002, ["Mouse button 2"]),
+    ("Mouse middle", 0x00090003, ["Mouse button 3"]),
+    ("Mouse back", 0x00090004, ["Mouse button 4"]),
+    ("Mouse forward", 0x00090005, ["Mouse button 5"]),
+    ("Brightness up", 0x000C006F, []),
+    ("Brightness down", 0x000C0070, []),
+    ("Fast forward", 0x000C00B3, []),
+    ("Rewind", 0x000C00B4, []),
+    ("Next track", 0x000C00B5, ["Next"]),
+    ("Previous track", 0x000C00B6, ["Previous"]),
+    ("Stop", 0x000C00B7, []),
+    ("Play/Pause", 0x000C00CD, ["Play Pause", "Play"]),
+    ("Mute", 0x000C00E2, []),
+    ("Volume up", 0x000C00E9, ["Volume +"]),
+    ("Volume down", 0x000C00EA, ["Volume -"]),
+]
 
 # src/sed_key.h
 SE_KEYS = {
@@ -316,6 +349,10 @@ def name_to_usage(name, role):
             raise ValueError("Unknown keyboard key '{}'".format(rest))
         return usage
 
+    other = _OTHER.get(_normalize(text))
+    if other is not None:
+        return other
+
     se = _lookup(SE_KEYS, text, PAGE_SE_KEY)
     kb = _lookup(KEYBOARD, text, 0)
     first, second = (se, kb) if role == "source" else (kb, se)
@@ -329,6 +366,8 @@ def name_to_usage(name, role):
 set_layout("us")
 
 _SE_KEYS_REVERSE = {v: k for k, v in SE_KEYS.items()}
+_OTHER = {_normalize(n): u for name, u, aliases in OTHER_USAGES for n in [name] + aliases}
+_OTHER_REVERSE = {u: name for name, u, _ in OTHER_USAGES}
 _SE_LEDS_REVERSE = {v: k for k, v in SE_LEDS.items()}
 
 
@@ -360,4 +399,6 @@ def usage_to_name(usage):
         return "Base active"
     if page == PAGE_LAYER_STATE and low < NLAYERS:
         return "Layer %d active" % low
+    if usage in _OTHER_REVERSE:
+        return _OTHER_REVERSE[usage]
     return "0x%08x" % usage

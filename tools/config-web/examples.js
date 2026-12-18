@@ -1066,6 +1066,215 @@ const examples = [
             ],
             "macros": []
         }
+    },
+    {
+        "description": "media and mouse: AUDIO ONLY toggles layer 1 (jog wheel = volume, STOP PLAY = play/pause, IN/OUT = previous/next, CUT = mute), VIDEO ONLY layer 2 (jog wheel = mouse wheel, CAM1..3 = mouse buttons, TRIM/SLIP = pointer)",
+        "config": {
+            "version": 1,
+            "unmapped_passthrough_layers": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ],
+            "unmapped_jog_passthrough_layers": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ],
+            "tap_hold_threshold": 200000,
+            "double_tap_window": 250000,
+            "macro_entry_duration": 2,
+            "cam_led_blink": false,
+            "exclusive_sticky_layers": true,
+            "mappings": [
+                {
+                    "source": "AUDIO ONLY",
+                    "target": "Layer 1",
+                    "layers": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9
+                    ],
+                    "sticky": true
+                },
+                {
+                    "source": "Layer 1 active",
+                    "target": "LED AUDIO_ONLY",
+                    "layers": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9
+                    ]
+                },
+                {
+                    "source": "Jog wheel +",
+                    "target": "Volume up",
+                    "layers": [
+                        1
+                    ],
+                    "scaling": 250
+                },
+                {
+                    "source": "Jog wheel -",
+                    "target": "Volume down",
+                    "layers": [
+                        1
+                    ],
+                    "scaling": 250
+                },
+                {
+                    "source": "STOP PLAY",
+                    "target": "Play/Pause",
+                    "layers": [
+                        1
+                    ]
+                },
+                {
+                    "source": "IN",
+                    "target": "Previous track",
+                    "layers": [
+                        1
+                    ]
+                },
+                {
+                    "source": "OUT",
+                    "target": "Next track",
+                    "layers": [
+                        1
+                    ]
+                },
+                {
+                    "source": "CUT",
+                    "target": "Mute",
+                    "layers": [
+                        1
+                    ]
+                },
+                {
+                    "source": "VIDEO ONLY",
+                    "target": "Layer 2",
+                    "layers": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9
+                    ],
+                    "sticky": true
+                },
+                {
+                    "source": "Layer 2 active",
+                    "target": "LED VIDEO_ONLY",
+                    "layers": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9
+                    ]
+                },
+                {
+                    "source": "Jog wheel",
+                    "target": "Mouse wheel",
+                    "layers": [
+                        2
+                    ],
+                    "scaling": 500
+                },
+                {
+                    "source": "CAM1",
+                    "target": "Mouse left",
+                    "layers": [
+                        2
+                    ]
+                },
+                {
+                    "source": "CAM2",
+                    "target": "Mouse middle",
+                    "layers": [
+                        2
+                    ]
+                },
+                {
+                    "source": "CAM3",
+                    "target": "Mouse right",
+                    "layers": [
+                        2
+                    ]
+                },
+                {
+                    "source": "TRIM IN",
+                    "target": "Mouse X",
+                    "layers": [
+                        2
+                    ],
+                    "scaling": -500
+                },
+                {
+                    "source": "TRIM OUT",
+                    "target": "Mouse X",
+                    "layers": [
+                        2
+                    ],
+                    "scaling": 500
+                },
+                {
+                    "source": "SLIP SRC",
+                    "target": "Mouse Y",
+                    "layers": [
+                        2
+                    ],
+                    "scaling": -500
+                },
+                {
+                    "source": "SLIP DEST",
+                    "target": "Mouse Y",
+                    "layers": [
+                        2
+                    ],
+                    "scaling": 500
+                }
+            ],
+            "macros": []
+        }
     }
 ];
 

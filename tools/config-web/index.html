@@ -19,7 +19,8 @@
         .visual_key { position: absolute; display: flex; flex-direction: column; align-items: center;
             justify-content: center; padding: 0 1px; border: 0; border-radius: 4px; line-height: 1.1;
             white-space: pre-line; text-align: center; overflow: hidden; font-size: calc(var(--u) * 0.32); }
-        .visual_se .visual_key, .visual_leds .visual_key, .visual_layers .visual_key, .visual_macros .visual_key { font-size: calc(var(--u) * 0.17); font-weight: 600; }
+        .visual_se .visual_key, .visual_leds .visual_key, .visual_layers .visual_key, .visual_macros .visual_key,
+        .visual_jog .visual_key, .visual_mouse .visual_key, .visual_media .visual_key { font-size: calc(var(--u) * 0.17); font-weight: 600; }
         .visual_macros .visual_key { justify-content: flex-start; padding: 4px 3px; }
         .macro_key_preview { font-weight: 400; font-size: calc(var(--u) * 0.15); opacity: 0.9; margin-top: 2px;
             overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
@@ -43,7 +44,7 @@
 
 <body>
 
-    <div class="container d-flex flex-column" style="max-width: 900px; min-height: 100vh;">
+    <div class="container d-flex flex-column" style="max-width: 960px; min-height: 100vh;">
 
         <h1 class="mt-sm-5 mt-3">Speed Editor Remapper Configuration</h1>
 
@@ -78,7 +79,7 @@
             <div class="tab-pane active" id="nav-mappings" role="tabpanel" tabindex="0">
 
                 <div class="row pb-2 mt-3" style="overflow-x: auto;">
-                    <div style="min-width: 860px; width: 100%;">
+                    <div style="min-width: 960px; width: 100%;">
                         <div class="row my-2 align-items-end">
                             <div class="col-auto" style="width: 2.5rem;"></div>
                             <div class="col-3 text-center"><a href="#" id="input-column-header" class="text-decoration-none text-reset d-block">Input</a></div>
@@ -89,8 +90,8 @@
                                     <div class="text-start pt-1" style="writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1.2em;">Sticky<br>Tap<br>Double tap<br>Hold</div>
                                 </div>
                             </div>
-                            <!-- Scale column hidden (always 1 here); the value is still loaded, saved and exported. -->
-                            <div class="col-1 text-center d-none" title="Scaling: leave at 1. 0 makes the mapping produce nothing (e.g. force an LED off).">Scale</div>
+                            <!-- Scale: shown on the rows where it is a speed (jog wheel input, mouse axis output); elsewhere the value is kept (loaded, saved, exported) and a row whose scale isn't 1 shows a "!". -->
+                            <div class="col-auto px-0 text-center" style="width: 4rem;" title="Jog wheel input: units per step (pixels, wheel steps or presses). Mouse axis output: speed. Elsewhere hidden (1; 0 makes the mapping produce nothing).">Scale</div>
                             <div class="col-auto" style="width: 3.25rem;"></div>
                         </div>
 
@@ -278,7 +279,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-1 px-0 d-none"><input class="form-control scaling_input text-end px-1" type="number"></div>
+            <div class="col-auto px-0" style="width: 4rem;"><input class="form-control scaling_input text-end px-1 invisible" type="number" step="any"></div>
             <div class="col-auto" style="width: 3.25rem;"><button type="button" class="btn btn-danger delete_button" title="Delete this mapping">×</button></div>
         </div>
     </template>
@@ -354,10 +355,15 @@
                     </div>
                     <ul class="nav nav-tabs mt-2 usage_view_tabs">
                         <li class="nav-item"><button type="button" class="nav-link" data-view="se">Speed Editor</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="jog">Jog wheel</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="layers">Layers</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="list">List</button></li>
                     </ul>
                     <div class="usage_view visual_scroll" data-view="se"><div class="visual_board visual_se"></div></div>
+                    <div class="usage_view" data-view="jog">
+                        <div class="visual_scroll"><div class="visual_board visual_jog"></div></div>
+                        <small class="text-muted">"Jog wheel": its movement, to a mouse axis (Scale = units per step, a step being about 1/32 turn). "Jog wheel +" / "-": the clockwise / counter-clockwise movement only; to a key, a mouse button or a media key, one press per step (times Scale). While a jog mapping applies, the wheel is not sent to Resolve.</small>
+                    </div>
                     <div class="usage_view" data-view="layers">
                         <div class="visual_scroll"><div class="visual_board visual_layers"></div></div>
                         <small class="text-muted">Pressed while the layer is active: e.g. "Layer 1 active" to an LED lights it while in layer 1. Tick the layers the mapping applies in (all of them is simplest): with only B ticked, it is off whenever another layer is active.</small>
@@ -365,6 +371,9 @@
                     <div class="usage_view" data-view="list">
                         <h6 class="mt-3 mb-0 text-muted">Speed Editor keys</h6>
                         <div class="col speededitor_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Jog wheel</h6>
+                        <div class="col jog_usages">
                         </div>
                         <h6 class="mt-3 mb-0 text-muted">Layers</h6>
                         <div class="col other_usages">
@@ -396,6 +405,8 @@
                     <ul class="nav nav-tabs mt-2 usage_view_tabs">
                         <li class="nav-item"><button type="button" class="nav-link" data-view="keyboard">Keyboard</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="se">Speed Editor</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="mouse">Mouse</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="media">Media</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="leds">LEDs</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="layers">Layers</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="macros">Macros</button></li>
@@ -406,6 +417,14 @@
                         <small class="text-muted">F13 to F24, keypad =, Power, the Japanese keys and (US layout) Non-US \ |: in the <a href="#" class="show_list_view">List</a>.</small>
                     </div>
                     <div class="usage_view visual_scroll" data-view="se"><div class="visual_board visual_se"></div></div>
+                    <div class="usage_view" data-view="mouse">
+                        <div class="visual_scroll"><div class="visual_board visual_mouse"></div></div>
+                        <small class="text-muted">Buttons work like keys. X, Y and the wheels move while the mapping is active (Scale = speed: 1 = 1 pixel per ms, or 1 wheel step per 50 ms), once per tap; from the jog wheel, Scale units per step.</small>
+                    </div>
+                    <div class="usage_view" data-view="media">
+                        <div class="visual_scroll"><div class="visual_board visual_media"></div></div>
+                        <small class="text-muted">Media keys of the computer (two at a time).</small>
+                    </div>
                     <div class="usage_view" data-view="leds">
                         <div class="visual_scroll"><div class="visual_board visual_leds"></div></div>
                         <small class="text-muted">Keys with an LED; JOG, SHTL and SCRL are the jog mode LEDs.</small>
@@ -421,6 +440,12 @@
                     <div class="usage_view" data-view="list">
                         <h6 class="mt-3 mb-0 text-muted">Keyboard</h6>
                         <div class="col keyboard_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Mouse</h6>
+                        <div class="col mouse_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Media</h6>
+                        <div class="col media_usages">
                         </div>
                         <h6 class="mt-3 mb-0 text-muted">Speed Editor keys (sent to Resolve)</h6>
                         <div class="col speededitor_usages">

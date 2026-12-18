@@ -116,6 +116,24 @@ The JSON comes from a file or from standard input.
   Resolve on those layers.
 - Macros: macro n is the n-th list. Each macro is a list of steps, each
   step a list of usages pressed together.
+- Mouse and media keys: mouse buttons and media keys behave like keys.
+  The mouse axes (`Mouse X`, `Mouse Y`, `Mouse wheel`, `Mouse pan`) move
+  while the mapping is active, at a speed set by `scaling` (in
+  thousandths, default 1000): 1000 is 1 pixel per ms for X / Y, 1 wheel
+  step per 50 ms for the wheels; negative goes the other way. A tap moves
+  once by `scaling`/1000, a macro step by 1. Two media keys at most are
+  pressed at once.
+- Jog wheel: `Jog wheel` (its movement) moves a mouse axis by
+  `scaling`/1000 units per step, a step being 256 jog units (about 1/32
+  of a turn). `Jog wheel +` / `Jog wheel -` count only the clockwise /
+  counter-clockwise movement: to a mouse axis they move it the same way;
+  to a key, a mouse button or a media key they give one press per step
+  times `scaling`/1000 (e.g. 250: one press every 4 steps), one after the
+  other. While a jog mapping applies on the active layers, the wheel is
+  not sent to Resolve; otherwise `unmapped_jog_passthrough_layers`
+  decides. See [examples/media_mouse.json](examples/media_mouse.json).
+- `scaling` otherwise: 1000 (default); 0 makes a mapping produce nothing,
+  as in hid-remapper.
 
 Other hid-remapper fields (`interval_override`, ports) are
 accepted and stored, but unused; `our_descriptor_number` is ignored. Expressions and quirks aren't supported.
@@ -126,6 +144,10 @@ accepted and stored, but unused; `our_descriptor_number` is ignored. Expressions
 |---|---|---|
 | `CAM1`, `CLOSE_UP`, `SE ESC` | `0xFF02_00kk` Speed Editor key | source, or target (sent to Resolve) |
 | `C`, `1`, `F5`, `LCtrl`, `Key Esc` | `0x0007_xxxx` keyboard key | target |
+| `Mouse left`, `Mouse right`, `Mouse middle`, `Mouse back`, `Mouse forward` | `0x0009_0001..0005` mouse button | target |
+| `Mouse X`, `Mouse Y`, `Mouse wheel`, `Mouse pan` | `0x0001_0030/31/38`, `0x000C_0238` mouse axis | target |
+| `Play/Pause`, `Stop`, `Next track`, `Previous track`, `Fast forward`, `Rewind`, `Mute`, `Volume up`, `Volume down`, `Brightness up`, `Brightness down` | `0x000C_xxxx` media key | target |
+| `Jog wheel`, `Jog wheel +`, `Jog wheel -` | `0xFF03_0001..0003` jog wheel | source |
 | `LED CAM1`, `LED LIVE_OWR`, `LED JOG` | `0xFF05_xxxx` Speed Editor LED | target |
 | `Layer 1` .. `Layer 9` | `0xFFF1_000n` momentary (or sticky) layer | target |
 | `Macro 1` .. `Macro 32` | `0xFFF2_000n` macro | target |
@@ -186,3 +208,10 @@ key).
   - `Layer n active` → `LED CAMn` on every layer: Resolve no longer
     drives the CAM LEDs. Inside a layer, CAMn sends nothing on a short
     press unless you add mappings for that layer.
+- [examples/media_mouse.json](examples/media_mouse.json): AUDIO ONLY
+  toggles a media layer (layer 1, its LED on): the jog wheel sets the
+  volume (one step up or down every 4 jog steps), STOP PLAY is
+  Play/Pause, IN / OUT previous / next track, CUT mute. VIDEO ONLY
+  toggles a mouse layer (layer 2): the jog wheel scrolls, CAM1..3 are the
+  left, middle and right buttons, TRIM IN / OUT and SLIP SRC / DEST move
+  the pointer. Elsewhere the wheel goes to Resolve as usual.

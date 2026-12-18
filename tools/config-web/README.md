@@ -25,20 +25,24 @@ boot).
 
 ## What it can edit
 
-- **Mappings**: input (a Speed Editor key, "Base active" or "Layer n active"), output
-  (a keyboard key, a Speed Editor key sent to Resolve, an LED, a layer,
-  a macro), layers B (base, active when no other layer is) and 1..9
+- **Mappings**: input (a Speed Editor key, the jog wheel, "Base active" or "Layer n active"), output
+  (a keyboard key, a mouse button or axis, a media key, a Speed Editor
+  key sent to Resolve, an LED, a layer, a macro), layers B (base, active when no other layer is) and 1..9
   (layer n goes with CAMn), sticky / tap / double tap (2×: see
   [the config tool's README](../config-tool/README.md)) / hold. Reorder the mappings
   by dragging a row by its handle (⠿), or
   sort them by clicking the Input, Output or Layer column header; the
   order is kept by Save to device and the JSON export. The Scale column
-  is hidden: new mappings use 1, and a loaded or imported scale is kept
-  as is (saved and exported); a row whose scale isn't 1 shows a "!" (its
-  tooltip gives the value). 0 makes the mapping produce nothing.
+  is editable on the rows where it is a speed: jog wheel inputs (units
+  per step) and mouse axis outputs (see the config tool's README).
+  Elsewhere it is hidden: new mappings use 1, and a loaded or imported
+  scale is kept as is (saved and exported); such a row whose scale isn't
+  1 shows a "!" (its tooltip gives the value). 0 makes the mapping
+  produce nothing.
   The input and output dialogs draw the keys where they are: a PC
   keyboard (ISO with the French layout, ANSI with the US one), the
-  Speed Editor, its keys with an LED, the layers (input: the layer
+  Speed Editor, its keys with an LED, (input) the jog wheel, (output) the
+  mouse and the media keys, the layers (input: the layer
   states; output: Layer 1..9) and (output) the 32 macros, each with a
   preview of its steps (light: empty); the List tab has every choice,
   and typing in Search switches to it. The current choice is outlined
@@ -59,7 +63,7 @@ boot).
   [tools/config-tool](../config-tool) (`set_config.py`, `get_config.py`):
   the export has hex usages and a `_comment` per mapping, the import also
   takes readable names ("CAM1", "LAlt", "Layer 1 active", "Macro 1",
-  "LED LIVE_OWR") and layers written "base". Config version 1; a file
+  "LED LIVE_OWR", "Jog wheel +", "Mouse left", "Play/Pause") and layers written "base". Config version 1; a file
   with another version is refused.
 - **Examples**: the built-in config and the demo config of
   tools/config-tool/examples.

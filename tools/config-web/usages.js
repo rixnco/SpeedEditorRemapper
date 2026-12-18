@@ -5,8 +5,13 @@
 // LICENSE). The Speed Editor tables and name_to_usage() mirror
 // tools/config-tool/usage_names.py: keep them in step.
 //
+//   0x0001_0030/31/38  mouse X / Y / wheel     target
 //   0x0007_xxxx        keyboard key            target
+//   0x0009_0001..0005  mouse buttons           target
+//   0x000C_xxxx        media (consumer) key    target
+//   0x000C_0238        horizontal mouse wheel  target
 //   0xFF02_00kk        Speed Editor key        source, or target (sent to Resolve)
+//   0xFF03_0001..0003  jog wheel, + / -        source
 //   0xFF05_00bb        Speed Editor LED        target
 //   0xFF05_0100..0102  JOG / SHTL / SCRL LEDs  target
 //   0xFFF1_000n        layer n (1..9)          target
@@ -307,6 +312,39 @@ const usages = {
         "0xfff20020": { 'name': "Macro 32", 'class': 'other' },
     },
 };
+
+// Jog wheel (sources), mouse and media keys (targets): name, usage,
+// other accepted names, class (list section and dialog tab). Same as
+// OTHER_USAGES in tools/config-tool/usage_names.py.
+export const OTHER_USAGES = [
+    ["Jog wheel", 0xFF030001, [], 'jog'],
+    ["Jog wheel +", 0xFF030002, ["Jog wheel CW"], 'jog'],
+    ["Jog wheel -", 0xFF030003, ["Jog wheel CCW"], 'jog'],
+    ["Mouse X", 0x00010030, [], 'mouse'],
+    ["Mouse Y", 0x00010031, [], 'mouse'],
+    ["Mouse wheel", 0x00010038, ["Wheel"], 'mouse'],
+    ["Mouse pan", 0x000C0238, ["Mouse horizontal wheel", "Pan"], 'mouse'],
+    ["Mouse left", 0x00090001, ["Mouse button 1"], 'mouse'],
+    ["Mouse right", 0x00090002, ["Mouse button 2"], 'mouse'],
+    ["Mouse middle", 0x00090003, ["Mouse button 3"], 'mouse'],
+    ["Mouse back", 0x00090004, ["Mouse button 4"], 'mouse'],
+    ["Mouse forward", 0x00090005, ["Mouse button 5"], 'mouse'],
+    ["Brightness up", 0x000C006F, [], 'media'],
+    ["Brightness down", 0x000C0070, [], 'media'],
+    ["Fast forward", 0x000C00B3, [], 'media'],
+    ["Rewind", 0x000C00B4, [], 'media'],
+    ["Next track", 0x000C00B5, ["Next"], 'media'],
+    ["Previous track", 0x000C00B6, ["Previous"], 'media'],
+    ["Stop", 0x000C00B7, [], 'media'],
+    ["Play/Pause", 0x000C00CD, ["Play Pause", "Play"], 'media'],
+    ["Mute", 0x000C00E2, [], 'media'],
+    ["Volume up", 0x000C00E9, ["Volume +"], 'media'],
+    ["Volume down", 0x000C00EA, ["Volume -"], 'media'],
+];
+for (const [name, usage, , usage_class] of OTHER_USAGES) {
+    const role = (usage_class == 'jog') ? 'source' : 'target';
+    usages[role]['0x' + (usage >>> 0).toString(16).padStart(8, '0')] = { 'name': name, 'class': usage_class };
+}
 
 // Names accepted in JSON files (usage_names.py).
 const SE_KEYS = {
@@ -670,6 +708,9 @@ export function name_to_usage(name, role) {
         return hex(u);
     }
 
+    const other = OTHER_BY_NAME[normalize(text)];
+    if (other !== undefined) return hex(other);
+
     const se = lookup(SE_KEYS, text, PAGE_SE_KEY);
     const kb = lookup(KEYBOARD, text, PAGE_KEYBOARD);
     const [first, second] = role == 'source' ? [se, kb] : [kb, se];
@@ -682,6 +723,9 @@ export function name_to_usage(name, role) {
 // form name_to_usage() reads back (as get_config.py writes it).
 const SE_KEYS_REVERSE = Object.fromEntries(Object.entries(SE_KEYS).map(([k, v]) => [v, k]));
 const SE_LEDS_REVERSE = Object.fromEntries(Object.entries(SE_LEDS).map(([k, v]) => [v, k]));
+const OTHER_BY_NAME = Object.fromEntries(OTHER_USAGES.flatMap(([name, usage, aliases]) =>
+    [name, ...aliases].map((n) => [normalize(n), usage])));
+const OTHER_REVERSE = Object.fromEntries(OTHER_USAGES.map(([name, usage]) => [usage, name]));
 
 export function usage_to_name(usage_str) {
     const usage = parseInt(usage_str, 16) >>> 0;
@@ -700,6 +744,7 @@ export function usage_to_name(usage_str) {
     if (page == PAGE_MACRO && low >= 1 && low <= NMACROS) return 'Macro ' + low;
     if (page == PAGE_LAYER_STATE && low == 0) return 'Base active';
     if (page == PAGE_LAYER_STATE && low < NLAYERS) return 'Layer ' + low + ' active';
+    if (usage in OTHER_REVERSE) return OTHER_REVERSE[usage];
     return hex(usage);
 }
 

@@ -2,7 +2,8 @@
 
 Firmware for an nRF52840 board that sits between a **Blackmagic DaVinci Resolve
 Speed Editor** used over **Bluetooth LE** and a computer connected over **USB**,
-and lets you remap some of its keys to regular keyboard shortcuts.
+and lets you remap its keys and jog wheel to keyboard shortcuts, mouse
+actions and media keys.
 
 ```
  Speed Editor  ))) BLE )))  nRF52840 dongle  === USB ===  PC (DaVinci Resolve)
@@ -18,12 +19,18 @@ and lets you remap some of its keys to regular keyboard shortcuts.
    keyboard does not send any report.
 3. Enumerates on USB as a Speed Editor (same VID/PID, serial number copied
    from the keyboard, vendor interface + HID interface with the original
-   report descriptor) **plus** a standard HID keyboard.
+   report descriptor) **plus** a standard HID keyboard, mouse and consumer
+   control (media keys).
 4. Forwards reports in both directions (keys, jog wheel, LEDs, battery,
    authentication done by DaVinci Resolve).
-5. Keys listed in the `keymap` table of `src/main.cpp` are removed from the
-   Speed Editor report and sent as keyboard shortcuts instead. By default
-   `CAM1`..`CAM9` become `Alt+1`..`Alt+9`.
+5. Remaps the keys and the jog wheel with a configurable engine adapted
+   from HID Remapper: layers, tap / hold / double tap, sticky, macros, LED
+   overlay. Outputs: keyboard keys, Speed Editor keys sent to Resolve,
+   mouse buttons, pointer and wheels, media keys (play/pause, volume...),
+   LEDs. A mapped key or wheel is no longer sent to Resolve. The config is
+   edited with [tools/config-web](tools/config-web) or
+   [tools/config-tool](tools/config-tool) and saved in the dongle. By
+   default `CAM1`..`CAM9` become `Alt+1`..`Alt+9`.
 
 ## Hardware
 

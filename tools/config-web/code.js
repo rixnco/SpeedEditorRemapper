@@ -635,13 +635,8 @@ function add_mapping(mapping) {
     double_tap_checkbox.addEventListener("change", double_tap_onclick(mapping, double_tap_checkbox));
     const scaling_input = clone.querySelector(".scaling_input");
     scaling_input.value = mapping['scaling'] / 1000;
-    // The Scale column is hidden: flag a row whose scale isn't 1.
-    if (mapping['scaling'] != DEFAULT_SCALING) {
-        const warning = clone.querySelector(".scaling_warning");
-        warning.classList.remove('d-none');
-        warning.title = 'Scale ' + mapping['scaling'] / 1000 + ' (hidden column; 1 is the normal value, 0 makes the mapping produce nothing)';
-    }
     scaling_input.addEventListener("input", scaling_onchange(mapping, scaling_input));
+    update_scaling_cell(mapping, clone);
     const layer_template = document.getElementById("layer_checkbox_template");
     const layer_container = clone.querySelector(".layer_checkboxes");
     for (let i = 0; i < NLAYERS; i++) {
@@ -948,6 +943,27 @@ function double_tap_onclick(mapping, element) {
     };
 }
 
+// Is the scale of this mapping a speed (shown and editable)? Jog wheel
+// inputs and mouse axis outputs.
+const MOUSE_AXES = ['0x00010030', '0x00010031', '0x00010038', '0x000c0238'];
+
+function scaling_matters(mapping) {
+    return ((parseInt(mapping['source_usage'], 16) & 0xFFFF0000) >>> 0) == 0xFF030000 ||
+        MOUSE_AXES.includes(mapping['target_usage']);
+}
+
+// Shows the Scale input of a row where it matters; elsewhere hides it
+// and flags a scale that isn't 1 with a "!".
+function update_scaling_cell(mapping, row) {
+    const matters = scaling_matters(mapping);
+    row.querySelector('.scaling_input').classList.toggle('invisible', !matters);
+    const warning = row.querySelector('.scaling_warning');
+    const odd = !matters && mapping['scaling'] != DEFAULT_SCALING;
+    warning.classList.toggle('d-none', !odd);
+    warning.title = odd ? 'Scale ' + mapping['scaling'] / 1000 +
+        ' (shown only for the jog wheel and the mouse axes; 1 is the normal value, 0 makes the mapping produce nothing)' : '';
+}
+
 function scaling_onchange(mapping, element) {
     return function () {
         mapping['scaling'] = element.value === '' ? DEFAULT_SCALING : Math.round(parseFloat(element.value) * 1000);
@@ -995,6 +1011,9 @@ function show_usage_modal(mapping_, source_or_target, element_) {
 
                 if (source_or_target == "target") {
                     set_forced_layers(mapping, element.closest(".mapping_container"));
+                }
+                if (mapping !== null && source_or_target != "macro_item") {
+                    update_scaling_cell(mapping, element.closest(".mapping_container"));
                 }
 
                 if (source_or_target == "macro_item") {
@@ -1270,7 +1289,36 @@ function update_macros_view(modal_element) {
     });
 }
 
+// A row of buttons per line, for the jog wheel (input dialog), the mouse
+// and the media keys (output dialog).
+const JOG_VIEW = [[0xFF030001, 0xFF030003, 0xFF030002]];
+const MOUSE_VIEW = [
+    [0x00090001, 0x00090003, 0x00090002, 0x00090004, 0x00090005],
+    [0x00010030, 0x00010031, 0x00010038, 0x000C0238],
+];
+const MEDIA_VIEW = [
+    [0x000C00CD, 0x000C00B7, 0x000C00B6, 0x000C00B5, 0x000C00B4, 0x000C00B3],
+    [0x000C00E2, 0x000C00EA, 0x000C00E9, 0x000C0070, 0x000C006F],
+];
+
+function setup_rows_view(modal_element, selector, source_or_target, rows) {
+    const board = modal_element.querySelector(selector);
+    if (board === null) {
+        return;
+    }
+    setup_board(board, Math.max(...rows.map((row) => row.length)), rows.length, SE_UNIT);
+    rows.forEach((row, y) => row.forEach((id, x) => {
+        const usage = hex_usage(0, id);
+        const def = usages[source_or_target][usage];
+        const label = def ? def['name'] : usage;
+        place_key(board, visual_key(usage, label, label + ' (' + usage + ')', def !== undefined), x, y, 1, 1);
+    }));
+}
+
 function setup_visual_views(modal_element, source_or_target) {
+    setup_rows_view(modal_element, '.visual_jog', source_or_target, JOG_VIEW);
+    setup_rows_view(modal_element, '.visual_mouse', source_or_target, MOUSE_VIEW);
+    setup_rows_view(modal_element, '.visual_media', source_or_target, MEDIA_VIEW);
     setup_layers_view(modal_element, source_or_target);
     setup_macros_view(modal_element, source_or_target);
     setup_keyboard_view(modal_element);
@@ -1325,7 +1373,7 @@ function setup_usages_modals() {
 function setup_usage_modal(source_or_target) {
     const modal_element = document.getElementById(source_or_target + '_usage_modal');
     let usage_classes = {};
-    for (const usage_class of ['keyboard', 'speededitor', 'leds', 'other', 'extra']) {
+    for (const usage_class of ['keyboard', 'speededitor', 'jog', 'mouse', 'media', 'leds', 'other', 'extra']) {
         const element = modal_element.querySelector('.' + usage_class + '_usages');
         if (element !== null) {
             usage_classes[usage_class] = element;
