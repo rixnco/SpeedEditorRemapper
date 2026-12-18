@@ -251,6 +251,14 @@ bool config_suspended(void);
 uint16_t config_mapping_count(void);
 bool config_get_mapping(uint16_t index, mapping_config11_t* mapping);
 
+// Editing of the table from the CLI (cfg clear / add / rm), in RAM:
+// the saved config is not changed (cfg save does it).
+void config_clear_mappings(void);
+// Appends a mapping; false when the table is full.
+bool config_add_mapping(const mapping_config11_t* mapping);
+// Removes mapping index, the next ones move up; false if out of range.
+bool config_remove_mapping(uint16_t index);
+
 // Copies the whole table (up to max entries) in one go and returns the
 // number of mappings. *generation receives the change counter of the
 // copied table.

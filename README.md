@@ -89,6 +89,27 @@ in `src/config.h` (or as `-D` flags in `build_flags`, plus
 
 Traces sent to the USB serial port before a terminal opens it are lost.
 
+## Command line
+
+With `APP_CLI_ENABLED=1`, a command line runs on the USB serial port
+(115200 baud, any terminal); `help` lists the commands. The `cfg`
+commands edit the remapping config:
+
+| Command | Action |
+|---|---|
+| `cfg show` | settings, mappings (numbered) and macros |
+| `cfg clear` | remove every mapping |
+| `cfg add <input>,<output>,<layers>,<scaling>,<flags>` | append a mapping. The 5 fields are required, an empty one takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
+| `cfg rm <index>` | remove a mapping (index from `cfg show`) |
+| `cfg defaults` | built-in config |
+| `cfg save` / `cfg erase` | save the config to flash / remove the saved config |
+| `cfg <hex>` | send a raw config protocol packet |
+
+For example `cfg add 0xFF020033,0x0007041E,0,1,t` sends Alt+1 on a tap of
+CAM1. `cfg show` prints layers and flags the same way (`0|2`, `t|h`).
+Changes are used at once, and lost at reboot unless saved with
+`cfg save`.
+
 ## Repository layout
 
 | Path | Content |

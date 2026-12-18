@@ -75,6 +75,31 @@ static bool add_mapping(const mapping_config11_t* mapping)
     return ok;
 }
 
+void config_clear_mappings(void)
+{
+    clear_mappings();
+}
+
+bool config_add_mapping(const mapping_config11_t* mapping)
+{
+    return add_mapping(mapping);
+}
+
+bool config_remove_mapping(uint16_t index)
+{
+    bool ok = false;
+    taskENTER_CRITICAL();
+    if(index < mapping_count)
+    {
+        memmove(&mappings[index], &mappings[index + 1],
+                (mapping_count - index - 1) * sizeof(mapping_config11_t));
+        mapping_count--;
+        generation++;
+        ok = true;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
+}
 
 uint16_t config_copy_mappings(mapping_config11_t* dst, uint16_t max, uint32_t* gen)
 {
