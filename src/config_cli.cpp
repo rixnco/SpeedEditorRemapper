@@ -36,7 +36,7 @@ static void cfg_usage(Print* out)
   out->printf("              tap_hold, double_tap: ms;  macro_step: ms per macro step\r\n");
   out->printf("              cam_blink, exclusive (sticky layers): on / off\r\n");
   out->printf("              e.g. cfg set tap_hold=180 double_tap=300 exclusive=off\r\n");
-  out->printf("  cfg add <input> <output> <layers> <scaling> <flags>\r\n");
+  out->printf("  cfg map add <input> <output> <layers> <scaling> <flags>\r\n");
   out->printf("              append a mapping; the 5 fields are required (an empty one,\r\n");
   out->printf("              written with commas: a,b,,, takes its default)\r\n");
   out->printf("              input, output: hex usages, e.g. 0xFF020033 0x0007041E\r\n");
@@ -44,8 +44,16 @@ static void cfg_usage(Print* out)
   out->printf("              scaling: decimal, e.g. 0.25 (default 1)\r\n");
   out->printf("              flags: s(ticky) t(ap) d(ouble tap) h(old) separated by |,\r\n");
   out->printf("                     - for none (default none)\r\n");
-  out->printf("              e.g. cfg add 0xFF020033 0x0007041E 0 1 t\r\n");
-  out->printf("  cfg rm <index>  remove mapping <index> (# in cfg show)\r\n");
+  out->printf("              e.g. cfg map add 0xFF020033 0x0007041E 0 1 t\r\n");
+  out->printf("  cfg map set <index> <input> <output> <layers> <scaling> <flags>\r\n");
+  out->printf("              replace mapping <index> (# in cfg show)\r\n");
+  out->printf("  cfg map rm <index>  remove mapping <index>, the next ones move up\r\n");
+  out->printf("  cfg macro <n> <step> <step> ...  set macro n (1..%u)\r\n", CONFIG_NMACROS);
+  out->printf("              step: hex usages pressed together, separated by |;\r\n");
+  out->printf("              - for an empty step (a pause); %u items max, separators\r\n", CONFIG_MACRO_MAX_ITEMS);
+  out->printf("              included. e.g. cfg macro 1 0x00070106 0x00070119\r\n");
+  out->printf("              (Ctrl+C then Ctrl+V); output of a mapping: 0xFFF200nn\r\n");
+  out->printf("  cfg macro <n> -  clear macro n\r\n");
   out->printf("  cfg defaults  reload the built-in config (CAM1..9 -> Alt+1..9 on the base layer)\r\n");
   out->printf("  cfg save    save the config to flash (%s), loaded at boot\r\n", CONFIG_FILE);
   out->printf("  cfg erase   remove the saved config: built-in config at next boot\r\n");
@@ -53,7 +61,7 @@ static void cfg_usage(Print* out)
   out->printf("and lost at reboot unless saved (cfg save).\r\n");
 }
 
-// "0|1|3": layer 0 (base) to 9, as cfg add takes them; "-" for none.
+// "0|1|3": layer 0 (base) to 9, as cfg map add takes them; "-" for none.
 static void layers_to_text(uint16_t mask, char* text, size_t size)
 {
   size_t pos = 0;
@@ -68,7 +76,7 @@ static void layers_to_text(uint16_t mask, char* text, size_t size)
   if(pos==0) snprintf(text, size, "-");
 }
 
-// Mapping flags as cfg add takes them: "s|t|d|h" ("?" for an unknown
+// Mapping flags as cfg map add takes them: "s|t|d|h" ("?" for an unknown
 // bit), "-" for none.
 static const struct { uint8_t flag; char letter; } FLAG_LETTERS[] = {
   { CONFIG_MAPPING_FLAG_STICKY, 's' },
@@ -114,7 +122,7 @@ static void scaling_to_text(int32_t scaling, char* text, size_t size)
   }
 }
 
-// cfg add fields. Each returns false on a syntax error.
+// cfg map fields. Each returns false on a syntax error.
 static bool parse_usage(const char* s, uint32_t* usage)
 {
   if(s[0]=='0' && (s[1]=='x' || s[1]=='X')) s += 2;
@@ -228,28 +236,169 @@ static bool parse_flags(const char* s, uint8_t* flags)
   return true;
 }
 
-static int cfg_add(int argc, char* argv[], Print* out)
+// The 5 fields of a mapping, from argv[first]: <input> <output> <layers>
+// <scaling> <flags>. Prints the error and returns false if invalid.
+static bool parse_mapping(int argc, char* argv[], int first, mapping_config11_t* m, Print* out)
 {
   char line[96];
   char* field[5];
-  if(split_fields(argc, argv, 2, line, sizeof(line), field, 5) != 5)
+  if(split_fields(argc, argv, first, line, sizeof(line), field, 5) != 5)
   {
     out->printf("Expected 5 fields: <input> <output> <layers> <scaling> <flags> (cfg help)\r\n");
+    return false;
+  }
+  if(!parse_usage(field[0], &m->source_usage)) { out->printf("Invalid input '%s' (hex usage)\r\n", field[0]); return false; }
+  if(!parse_usage(field[1], &m->target_usage)) { out->printf("Invalid output '%s' (hex usage)\r\n", field[1]); return false; }
+  if(!parse_layers(field[2], &m->layer_mask)) { out->printf("Invalid layers '%s' (0..9 separated by |, - for none)\r\n", field[2]); return false; }
+  if(!parse_scaling(field[3], &m->scaling))   { out->printf("Invalid scaling '%s' (decimal, 3 decimals max)\r\n", field[3]); return false; }
+  if(!parse_flags(field[4], &m->flags))       { out->printf("Invalid flags '%s' (s, t, d, h separated by |, - for none)\r\n", field[4]); return false; }
+  return true;
+}
+
+// Mapping index in argv[pos]; prints the error and returns false if
+// missing, not a number or out of range.
+static bool parse_index(int argc, char* argv[], int pos, uint16_t* index, Print* out)
+{
+  char* end = nullptr;
+  unsigned long n = (argc > pos) ? strtoul(argv[pos], &end, 10) : 0;
+  if(argc <= pos || !argv[pos][0] || *end)
+  {
+    out->printf("Expected a mapping index (# in cfg show)\r\n");
+    return false;
+  }
+  if(n >= config_mapping_count())
+  {
+    out->printf("No mapping %lu (%u mappings)\r\n", n, config_mapping_count());
+    return false;
+  }
+  *index = (uint16_t) n;
+  return true;
+}
+
+// cfg map add <5 fields> | rm <index> | set <index> <5 fields>
+static int cfg_map(int argc, char* argv[], Print* out)
+{
+  const char* sub = (argc > 2) ? argv[2] : "";
+  mapping_config11_t m;
+  uint16_t index;
+  if(strcmp(sub, "add") == 0)
+  {
+    if(!parse_mapping(argc, argv, 3, &m, out)) return 1;
+    if(!config_add_mapping(&m))
+    {
+      out->printf("Mapping table full (%u)\r\n", CONFIG_MAX_MAPPINGS);
+      return 1;
+    }
+    out->printf("Added mapping %u\r\n", config_mapping_count() - 1);
+    return 0;
+  }
+  if(strcmp(sub, "set") == 0)
+  {
+    if(!parse_index(argc, argv, 3, &index, out) || !parse_mapping(argc, argv, 4, &m, out)) return 1;
+    if(!config_set_mapping(index, &m))
+    {
+      out->printf("No mapping %u\r\n", index);
+      return 1;
+    }
+    out->printf("Changed mapping %u\r\n", index);
+    return 0;
+  }
+  if(strcmp(sub, "rm") == 0)
+  {
+    if(argc != 4) { out->printf("Usage: cfg map rm <index>\r\n"); return 1; }
+    if(!parse_index(argc, argv, 3, &index, out)) return 1;
+    if(!config_remove_mapping(index))
+    {
+      out->printf("No mapping %u\r\n", index);
+      return 1;
+    }
+    out->printf("Removed mapping %u\r\n", index);
+    return 0;
+  }
+  out->printf("Usage: cfg map add ... | set <index> ... | rm <index> (cfg help)\r\n");
+  return 1;
+}
+
+// Prints macro n (0..) as cfg macro takes it: steps separated by spaces,
+// keys of a step by |, "-" for an empty step.
+static void print_macro(Print* out, uint8_t n, const config_macro_t* mac)
+{
+  out->printf("  macro %u", n+1);
+  bool step_empty = true;
+  for(uint8_t t=0; t<mac->len; ++t)
+  {
+    if(mac->items[t]==0)
+    {
+      if(step_empty) out->printf(" -");
+      step_empty = true;
+      continue;
+    }
+    out->printf(step_empty ? " 0x%08lX" : "|0x%08lX", (unsigned long) mac->items[t]);
+    step_empty = false;
+  }
+  if(step_empty) out->printf(" -");
+  out->printf("\r\n");
+}
+
+// cfg macro <n> <step> <step> ... | cfg macro <n> -
+static int cfg_macro(int argc, char* argv[], Print* out)
+{
+  char* end = nullptr;
+  unsigned long n = (argc > 2) ? strtoul(argv[2], &end, 10) : 0;
+  if(argc < 4 || !argv[2][0] || *end || n < 1 || n > CONFIG_NMACROS)
+  {
+    out->printf("Usage: cfg macro <1..%u> <step> <step> ... | cfg macro <n> - (cfg help)\r\n", CONFIG_NMACROS);
+    return 1;
+  }
+  static char line[CLI_LINE_MAX_LEN+1];      // static: the loop task stack is small
+  char* field[CONFIG_MACRO_MAX_ITEMS + 1];
+  int nsteps = split_fields(argc, argv, 3, line, sizeof(line), field, CONFIG_MACRO_MAX_ITEMS + 1);
+  if(nsteps < 0)
+  {
+    out->printf("Macro too long: max %u items (keys and step separators)\r\n", CONFIG_MACRO_MAX_ITEMS);
     return 1;
   }
 
-  mapping_config11_t m;
-  if(!parse_usage(field[0], &m.source_usage)) { out->printf("Invalid input '%s' (hex usage)\r\n", field[0]); return 1; }
-  if(!parse_usage(field[1], &m.target_usage)) { out->printf("Invalid output '%s' (hex usage)\r\n", field[1]); return 1; }
-  if(!parse_layers(field[2], &m.layer_mask)) { out->printf("Invalid layers '%s' (0..9 separated by |, - for none)\r\n", field[2]); return 1; }
-  if(!parse_scaling(field[3], &m.scaling))   { out->printf("Invalid scaling '%s' (decimal, 3 decimals max)\r\n", field[3]); return 1; }
-  if(!parse_flags(field[4], &m.flags))       { out->printf("Invalid flags '%s' (s, t, d, h separated by |, - for none)\r\n", field[4]); return 1; }
-  if(!config_add_mapping(&m))
+  config_macro_t mac;
+  memset(&mac, 0, sizeof(mac));
+  bool clear = (nsteps == 1 && strcmp(field[0], "-") == 0);
+  uint16_t len = 0;
+  for(int s=0; !clear && s<nsteps; ++s)
   {
-    out->printf("Mapping table full (%u)\r\n", CONFIG_MAX_MAPPINGS);
+    if(s > 0)
+    {
+      if(len >= CONFIG_MACRO_MAX_ITEMS) { len = CONFIG_MACRO_MAX_ITEMS + 1; break; }
+      mac.items[len++] = 0;                         // step separator
+    }
+    if(strcmp(field[s], "-") == 0) continue;        // empty step: a pause
+    char* key = field[s];
+    for(;;)
+    {
+      char* bar = strchr(key, '|');
+      if(bar) *bar = 0;
+      uint32_t usage;
+      if(!parse_usage(key, &usage) || usage == 0)
+      {
+        out->printf("Invalid key '%s' in step %d (hex usage, keys separated by |)\r\n", key, s+1);
+        return 1;
+      }
+      if(len >= CONFIG_MACRO_MAX_ITEMS) { len = CONFIG_MACRO_MAX_ITEMS + 1; break; }
+      mac.items[len++] = usage;
+      if(!bar) break;
+      key = bar + 1;
+    }
+    if(len > CONFIG_MACRO_MAX_ITEMS) break;
+  }
+  if(len > CONFIG_MACRO_MAX_ITEMS)
+  {
+    out->printf("Macro too long: max %u items (keys and step separators)\r\n", CONFIG_MACRO_MAX_ITEMS);
     return 1;
   }
-  out->printf("Added mapping %u\r\n", config_mapping_count() - 1);
+  mac.len = (uint8_t) len;
+  mac.started = clear ? 0 : 1;
+  config_set_macro((uint8_t)(n-1), &mac);
+  if(clear) out->printf("  macro %lu cleared\r\n", n);
+  else print_macro(out, (uint8_t)(n-1), &mac);
   return 0;
 }
 
@@ -346,24 +495,6 @@ static int cfg_set(int argc, char* argv[], Print* out)
   return 0;
 }
 
-static int cfg_rm(int argc, char* argv[], Print* out)
-{
-  char* end = nullptr;
-  unsigned long index = (argc == 3) ? strtoul(argv[2], &end, 10) : 0;
-  if(argc != 3 || !argv[2][0] || *end)
-  {
-    out->printf("Usage: cfg rm <index>\r\n");
-    return 1;
-  }
-  if(index > 0xFFFF || !config_remove_mapping((uint16_t) index))
-  {
-    out->printf("No mapping %lu (%u mappings)\r\n", index, config_mapping_count());
-    return 1;
-  }
-  out->printf("Removed mapping %lu\r\n", index);
-  return 0;
-}
-
 // The settings as cfg set takes them.
 static void print_settings(Print* out, const config_settings_t* s)
 {
@@ -411,20 +542,12 @@ static int cfg_show(Print* out)
                 flags);
   }
 
-  // Macros: steps in brackets, usages in hex.
+  // Macros, as cfg macro takes them.
   for(uint8_t n=0; n<CONFIG_NMACROS; ++n)
   {
     config_macro_t mac;
-    if(!config_get_macro(n, &mac) || !mac.started) continue;
-    out->printf("  macro %u (0x%08lX): [", n+1, (unsigned long)(USAGE_PAGE_MACRO | (n+1)));
-    bool first = true;
-    for(uint8_t t=0; t<mac.len; ++t)
-    {
-      if(mac.items[t]==0) { out->printf("] ["); first = true; continue; }
-      out->printf(first ? "%08lX" : " %08lX", (unsigned long) mac.items[t]);
-      first = false;
-    }
-    out->printf("]\r\n");
+    if(!config_get_macro(n, &mac) || !mac.started || mac.len == 0) continue;
+    print_macro(out, n, &mac);
   }
   return 0;
 }
@@ -506,18 +629,19 @@ static int cmd_cfg(int argc, char* argv[], Print* out)
     out->printf("Config cleared: no mapping, no macro, default settings (saved config unchanged)\r\n");
     return 0;
   }
-  if(strcmp(argv[1], "add")==0)
+  if(strcmp(argv[1], "map")==0)
   {
-    return cfg_add(argc, argv, out);
+    return cfg_map(argc, argv, out);
+  }
+  if(strcmp(argv[1], "macro")==0)
+  {
+    return cfg_macro(argc, argv, out);
   }
   if(strcmp(argv[1], "set")==0)
   {
     return cfg_set(argc, argv, out);
   }
-  if(strcmp(argv[1], "rm")==0)
-  {
-    return cfg_rm(argc, argv, out);
-  }
+
   if(strcmp(argv[1], "save")==0)
   {
     PersistConfigReturnCode r = config_persist();
@@ -543,5 +667,5 @@ static int cmd_cfg(int argc, char* argv[], Print* out)
 
 void config_cli_register(CliCommands& commands)
 {
-  commands.add("cfg", "Remapping config: cfg <hex packet> | show | clear | set | add | rm | defaults | save | erase", cmd_cfg);
+  commands.add("cfg", "Remapping config: cfg <hex packet> | show | clear | set | map | macro | defaults | save | erase", cmd_cfg);
 }

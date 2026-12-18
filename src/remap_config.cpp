@@ -91,6 +91,20 @@ bool config_add_mapping(const mapping_config11_t* mapping)
     return add_mapping(mapping);
 }
 
+bool config_set_mapping(uint16_t index, const mapping_config11_t* mapping)
+{
+    bool ok = false;
+    taskENTER_CRITICAL();
+    if(index < mapping_count)
+    {
+        mappings[index] = *mapping;
+        generation++;
+        ok = true;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
+}
+
 bool config_remove_mapping(uint16_t index)
 {
     bool ok = false;
