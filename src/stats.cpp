@@ -63,7 +63,7 @@ void stats_print(Print* out)
 
 void stats_log(uint32_t now)
 {
-#if CFG_DEBUG_PORT != DEBUG_PORT_NONE
+#if APP_DEBUG_PORT != DEBUG_PORT_NONE
   static uint32_t last_log = 0;
   static runtime_stats_t logged;
   if(now - last_log < STATS_LOG_PERIOD_MS) return;
@@ -77,7 +77,7 @@ void stats_log(uint32_t now)
 #endif
 }
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
 static int cmd_stats(int argc, char* argv[], Print* out)
 {
   if(argc > 1 && strcmp(argv[1], "reset") == 0)

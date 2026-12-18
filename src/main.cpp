@@ -26,7 +26,7 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "DavinciResolve_USBD_Vendor.h"
 #include "sed_auth.h"
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
 #include "Cli.h"
 #include "CliCommands.h"
 #include "config_cli.h"
@@ -46,7 +46,7 @@ const char* banner =
 "| |_| | | | | |  __/ (_| \\__ \\ | | |  __/ (_| |         \r\n"
 " \\___/|_| |_|_|\\___|\\__,_|___/_| |_|\\___|\\__,_|         \r\n"
 "\r\n";
-#endif // CFG_CLI_ENABLED
+#endif // APP_CLI_ENABLED
 
 
 
@@ -297,12 +297,12 @@ typedef enum {
 
 
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
 // Commands are registered in setup(); "help" is built in.
 CliCommands cli_commands;
 
 Cli cli(6,CLI_LINE_MAX_LEN,&cli_commands, "$ ",banner);
-#endif // CFG_CLI_ENABLED
+#endif // APP_CLI_ENABLED
 
 
 void reset_mcu(uint32_t gpregret=0);
@@ -428,7 +428,7 @@ void setup() {
   // followed by our own additions:
   //   itf 3  : HID keyboard (remapped keys, report ID 1) + config
   //            (feature 100) and monitor (input 101) collections
-  //   itf 4-5: CDC Serial (if CFG_USB_CDC_ENABLED)
+  //   itf 4-5: CDC Serial (if APP_USB_CDC_ENABLED)
   // The order of the begin() calls below defines the interface numbers.
 
   // Declare SpeedEditor Private Interfaces (itf 0 and 1)
@@ -447,7 +447,7 @@ void setup() {
   kbd_hid_instance = Adafruit_USBD_HID::getInstanceCount();
   usb_kbd.begin();
 
-#if CFG_USB_CDC_ENABLED
+#if APP_USB_CDC_ENABLED
   // Declare Serial (CDC)
   Serial.begin(115200);
 #endif
@@ -514,7 +514,7 @@ void setup() {
   DBG_PRINTF("[BLE] Scanning...\r\n");
 
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
   //********************************
   // Start cli
   //********************************
@@ -544,7 +544,7 @@ void loop()
     DBG_PRINTF("[USB] Detached until the Speed Editor is ready\n");
   }
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
   if(Serial.dtr()) {
     cli.update();
   } else {

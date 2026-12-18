@@ -52,7 +52,7 @@ void stats_print(Print* out);
 // they changed.
 void stats_log(uint32_t now);
 
-#if CFG_CLI_ENABLED
+#if APP_CLI_ENABLED
 #include "CliCommands.h"
 void stats_cli_register(CliCommands& commands);
 #endif

@@ -1,6 +1,6 @@
 #include "debug.h"
 
-#if CFG_DEBUG_PORT == DEBUG_PORT_SERIAL
+#if APP_DEBUG_PORT == DEBUG_PORT_SERIAL
 
 DebugBuffer DbgBuffer;
 

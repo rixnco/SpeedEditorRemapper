@@ -7,26 +7,26 @@
 //--------------------------------------------------------
 // Debug traces
 //
-// The output port is selected with CFG_DEBUG_PORT (see config.h):
+// The output port is selected with APP_DEBUG_PORT (see config.h):
 //   DEBUG_PORT_NONE   (0): traces compiled out
 //   DEBUG_PORT_SERIAL1(1): hardware UART Serial1, 115200 baud (default)
-//   DEBUG_PORT_SERIAL (2): USB CDC Serial (requires CFG_CLI_ENABLED=0)
+//   DEBUG_PORT_SERIAL (2): USB CDC Serial (requires APP_CLI_ENABLED=0)
 //
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
 // port it sends the buffered traces (see below); otherwise it does nothing.
 //--------------------------------------------------------
 
-#if CFG_DEBUG_PORT == DEBUG_PORT_SERIAL1
+#if APP_DEBUG_PORT == DEBUG_PORT_SERIAL1
 
 #define DBG_SERIAL        Serial1
 #define DBG_INIT()        Serial1.begin(115200)
 #define DBG_FLUSH()       Serial1.flush()
 #define DBG_TASK()        do {} while(0)
 
-#elif CFG_DEBUG_PORT == DEBUG_PORT_SERIAL
+#elif APP_DEBUG_PORT == DEBUG_PORT_SERIAL
 
-#if CFG_CLI_ENABLED
-#error "CFG_DEBUG_PORT=DEBUG_PORT_SERIAL needs CFG_CLI_ENABLED=0: the CLI already uses Serial"
+#if APP_CLI_ENABLED
+#error "APP_DEBUG_PORT=DEBUG_PORT_SERIAL needs APP_CLI_ENABLED=0: the CLI already uses Serial"
 #endif
 // Traces are not written directly to Serial: they are stored in a RAM
 // ring buffer (CFG_DEBUG_BUFFER_SIZE bytes) and sent to Serial from loop()
@@ -65,7 +65,7 @@ extern DebugBuffer DbgBuffer;
 #define DBG_FLUSH()       do {} while(0)
 #define DBG_TASK()        DbgBuffer.drain(Serial)
 
-#elif CFG_DEBUG_PORT == DEBUG_PORT_NONE
+#elif APP_DEBUG_PORT == DEBUG_PORT_NONE
 
 // The arguments are still passed to an empty inline function so that
 // variables only used by traces do not trigger "unused variable"
@@ -80,7 +80,7 @@ template<typename... Args> static inline void dbg_discard(Args&&...) {}
 #define DBG_TASK()        do {} while(0)
 
 #else
-#error "Invalid CFG_DEBUG_PORT value"
+#error "Invalid APP_DEBUG_PORT value"
 #endif
 
 #ifdef DBG_SERIAL
