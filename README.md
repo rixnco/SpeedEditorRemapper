@@ -95,6 +95,12 @@ Traces sent to the USB serial port before a terminal opens it are lost.
 
 ## Credits
 
+The remapping is based on [HID Remapper](https://github.com/jfedor2/hid-remapper)
+by Jacek Fedorynski: its concepts (layers, tap / hold, sticky, macros,
+mappings from input to output usages) and its implementation. The
+remapping engine, the configuration protocol and the configuration tools
+(Python and web) are adapted from it (MIT License, see [NOTICE](NOTICE)).
+
 The Speed Editor protocol and authentication were documented by
 Sylvain Munaut (`bmd.py` in
 [smunaut/blackmagic-misc](https://github.com/smunaut/blackmagic-misc),
