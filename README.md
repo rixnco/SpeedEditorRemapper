@@ -1,0 +1,101 @@
+# SpeedEditorRemapper
+
+Firmware for an nRF52840 board that sits between a **Blackmagic DaVinci Resolve
+Speed Editor** used over **Bluetooth LE** and a computer connected over **USB**,
+and lets you remap some of its keys to regular keyboard shortcuts.
+
+```
+ Speed Editor  ))) BLE )))  nRF52840 dongle  === USB ===  PC (DaVinci Resolve)
+```
+
+## What it does
+
+1. Scans for a BLE HID peripheral, pairs/bonds with it and checks through the
+   Device Information Service that it really is a Speed Editor
+   (VID `0x1EDB`, PID `0xDA0E`). Other devices are rejected.
+2. Discovers the HID report characteristics and performs the Speed Editor
+   challenge/response authentication (`src/sed_auth.c`), without which the
+   keyboard does not send any report.
+3. Enumerates on USB as a Speed Editor (same VID/PID, serial number copied
+   from the keyboard, vendor interface + HID interface with the original
+   report descriptor) **plus** a standard HID keyboard.
+4. Forwards reports in both directions (keys, jog wheel, LEDs, battery,
+   authentication done by DaVinci Resolve).
+5. Keys listed in the `keymap` table of `src/main.cpp` are removed from the
+   Speed Editor report and sent as keyboard shortcuts instead. By default
+   `CAM1`..`CAM9` become `Alt+1`..`Alt+9`.
+
+## Hardware
+
+| Board | PlatformIO env | Notes |
+|---|---|---|
+| Makerdiary MDK nRF52840 USB dongle | `mdk_nrf52840_dongle` (default) | custom board/variant in `boards/` and `variants/` |
+| Adafruit Feather nRF52840 Express | `adafruit_feather_nrf52840` | |
+
+Both need the Adafruit UF2 bootloader with SoftDevice S140 6.1.1. Ready to
+flash bootloaders are in `bootloader/<board>/` (`.hex` for an SWD probe,
+`update-*.uf2` to update an existing UF2 bootloader).
+
+## Build and flash
+
+Requires [PlatformIO](https://platformio.org/).
+
+```sh
+pio run                          # build the default env (MDK dongle)
+pio run -t upload                # flash
+pio run -e adafruit_feather_nrf52840 -t upload
+```
+
+The firmware depends on forks of the Adafruit nRF52 Arduino core and of
+Adafruit TinyUSB (USB initialisation is left to the user code so the device
+can attach only once the Speed Editor is authenticated). Both are pinned to a
+commit in `platformio.ini`.
+
+## Usage
+
+- Power the board: it scans and connects to the Speed Editor automatically.
+  The LED blinks once the bridge is ready.
+- **Clear bonds**: hold the user button during the first 2 seconds after
+  boot (the LED flashes 4 times).
+- If the Speed Editor disconnects, the board resets and starts scanning again.
+
+## Debug and build options
+
+Options are set in `build_flags` of `platformio.ini` (defaults in
+`src/config.h`):
+
+| Option | Values |
+|---|---|
+| `CFG_CLI_ENABLED` | `1` (default): command line interface on the USB CDC serial port. `0`: no CLI. |
+| `CFG_USB_CDC_ENABLED` | `1` (default): the USB device also exposes a CDC serial port. `0`: no serial port, only the Speed Editor interfaces and the keyboard (needs `CFG_CLI_ENABLED=0` and `CFG_DEBUG_PORT` other than `2`). |
+| `CFG_DEBUG_PORT` | `1` (default): debug traces on the hardware UART `Serial1`, 115200 baud. `2`: on the USB CDC port `Serial` (needs `CFG_CLI_ENABLED=0`). `0`: no traces. |
+| `CFG_LOGGER` | Adafruit core option that selects where `printf()` goes: `1` = `Serial1`, `0` = `Serial`. Keep it consistent with `CFG_DEBUG_PORT`. |
+
+For example, to get the traces on the USB serial port instead of the UART:
+
+```ini
+    -DCFG_LOGGER=0
+    -DCFG_CLI_ENABLED=0
+    -DCFG_DEBUG_PORT=2
+```
+
+Traces sent to the USB serial port before a terminal opens it are lost.
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `src/main.cpp` | state machine, BLE central, USB bridge, remapping |
+| `src/sed_auth.*` | Speed Editor authentication algorithm |
+| `src/BLEClientHIDReportCharacteristic.*` | BLE HID report client reading Report Reference descriptors |
+| `src/DavinciResolve_USBD_Vendor.*`, `src/sed_hid_desc.h` | USB interfaces mimicking the original device |
+| `src/Cli.*` | serial console |
+| `src/sed_key.h`, `src/hid_key.h` | Speed Editor and HID keycodes |
+| `tools/config-tool`, `tools/config-web` | configuration tools (Python, web) |
+
+## Credits
+
+The Speed Editor protocol and authentication were documented by
+Sylvain Munaut (`bmd.py` in
+[smunaut/blackmagic-misc](https://github.com/smunaut/blackmagic-misc),
+Apache-2.0).

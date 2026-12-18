@@ -1,0 +1,89 @@
+#ifndef __REMAP_ENGINE_H__
+#define __REMAP_ENGINE_H__
+
+//--------------------------------------------------------
+// Mapping engine: turns the Speed Editor keys into a keyboard
+// report and the key report forwarded to Resolve, using the
+// mappings of remap_config.
+//
+// Reduced port of hid-remapper's remapper.cc logic:
+//   - a mapping applies when its layer_mask meets the active
+//     layers;
+//   - layer targets 0xFFF1_000n are momentary (the layer is active
+//     while the key is held); with the sticky flag they toggle;
+//   - layers: the base layer (bit 0 of the masks, active when no
+//     other layer is) and layers 1..9;
+//   - a key with no mapping on the active layers is sent to Resolve
+//     if one of these layers is in unmapped_passthrough_layer_mask;
+//   - sources 0xFFF6_000n ("layer n active") are evaluated
+//     continuously;
+//   - tap: the target is pressed briefly when the key is released
+//     before tap_hold_threshold; hold: the target is active once the
+//     key has been held for tap_hold_threshold. A key with a tap and a
+//     hold mapping therefore produces only one of them;
+//   - sticky: the mapping toggles on press (or on tap / on hold start)
+//     and stays on whatever the active layers, until toggled again.
+//     With CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS (ours), a sticky layer
+//     mapping that turns on turns off the other sticky layer mappings:
+//     one latched layer at a time (momentary layers still add to it).
+//   - double tap (ours): on a key that has double tap mappings, a tap
+//     (released before tap_hold_threshold) waits double_tap_window. If
+//     the key is pressed again within it, its double tap mappings (those
+//     that applied at the first press) are active while this second
+//     press is held, sticky ones toggle and macros start; nothing else
+//     happens on this press. Otherwise, at the end of the window, the
+//     tap mappings fire. Plain and hold mappings of the first press work
+//     as usual; keys without double tap mappings are not delayed.
+// Difference with hid-remapper: what a key produces is decided when
+// it is pressed and kept until it is released, so a layer change
+// while the key is held neither releases nor changes its output
+// (and a layer key does not need to be mapped on the layer it
+// activates to keep it active).
+//
+// A tap is kept in the output until a report carrying it has been
+// delivered (engine_delivered()), so it cannot be lost when the USB
+// endpoint is busy.
+//
+//   - macros 0xFFF2_000n: queued on press (plain), on tap or when the
+//     hold starts, then played step by step from the 1 ms tick, each
+//     step for macro_entry_duration+1 delivered frames.
+//   - LEDs 0xFF05_xxxx: led_mask holds the LEDs with a mapping that
+//     applies on the active layers (or turned on by a sticky mapping),
+//     led_value those of them that are on. See led_overlay.h.
+//
+// Not handled yet: the jog.
+//--------------------------------------------------------
+
+#include <stdint.h>
+
+#define ENGINE_MAX_KEYS              6     // keys per report (SE and keyboard)
+#define ENGINE_MAX_TARGETS_PER_KEY   8
+
+typedef struct {
+  uint8_t  kbd_mod;                    // keyboard modifiers (bit n = 0xE0+n)
+  uint8_t  kbd_keys[ENGINE_MAX_KEYS];  // keyboard keys, 0 = none
+  uint16_t se_keys[ENGINE_MAX_KEYS];   // Speed Editor keys sent to Resolve
+  uint16_t layer_mask;                 // active layers (bit 0 = base)
+  uint32_t led_mask;                   // LEDs of report 2 driven by mappings
+  uint32_t led_value;                  // ... and on (subset of led_mask)
+  uint8_t  jog_led_mask;               // same for the LEDs of report 4
+  uint8_t  jog_led_value;
+} engine_output_t;
+
+void engine_init(void);
+
+// New state of the Speed Editor keys (payload of input report 4:
+// 6 little-endian 16-bit key codes, 0 = none).
+void engine_set_keys(const uint16_t keys[ENGINE_MAX_KEYS]);
+
+// Evaluates the mappings and fills the outputs. Call after
+// engine_set_keys() and every millisecond (timed features).
+// now: millis().
+void engine_run(uint32_t now, engine_output_t* out);
+
+// Tells the engine whether the output of the last engine_run() reached
+// the host: true when every report that changed was sent (or nothing
+// changed), false when one is still waiting for a busy endpoint.
+void engine_delivered(bool delivered);
+
+#endif

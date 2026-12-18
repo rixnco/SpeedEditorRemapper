@@ -1,0 +1,1500 @@
+#include <Arduino.h>
+
+
+#include "Adafruit_TinyUSB.h"
+#include <bluefruit.h>
+#include "HardwareSerial.h"
+#include "BLEClientHIDReportCharacteristic.h"
+
+#include <Adafruit_LittleFS.h>
+#include <InternalFileSystem.h>
+
+using namespace Adafruit_LittleFS_Namespace;
+
+
+#include "config.h"
+#include "debug.h"
+
+#include "hid_key.h"
+#include "sed_key.h"
+#include "sed_hid_desc.h"
+#include "config_hid_desc.h"
+#include "remap_config.h"
+#include "remap_engine.h"
+#include "led_overlay.h"
+#include "stats.h"
+#include "DavinciResolve_USBD_Vendor.h"
+#include "sed_auth.h"
+
+#if CFG_CLI_ENABLED
+#include "Cli.h"
+#include "CliCommands.h"
+#include "config_cli.h"
+
+const char* banner =
+"/  ___|                   | |  ___|  | (_) |            \r\n"
+"\\ `--. _ __   ___  ___  __| | |__  __| |_| |_ ___  _ __ \r\n"
+" `--. \\ '_ \\ / _ \\/ _ \\/ _` |  __|/ _` | | __/ _ \\| '__|\r\n"
+"/\\__/ / |_) |  __/  __/ (_| | |__| (_| | | || (_) | |   \r\n"
+"\\____/| .__/ \\___|\\___|\\__,_\\____/\\__,_|_|\\__\\___/|_|   \r\n"
+"      | |                                               \r\n"
+"      |_|                                               \r\n"
+" _   _       _                _              _          \r\n"
+"| | | |     | |              | |            | |         \r\n"
+"| | | |_ __ | | ___  __ _ ___| |__   ___  __| |         \r\n"
+"| | | | '_ \\| |/ _ \\/ _` / __| '_ \\ / _ \\/ _` |         \r\n"
+"| |_| | | | | |  __/ (_| \\__ \\ | | |  __/ (_| |         \r\n"
+" \\___/|_| |_|_|\\___|\\__,_|___/_| |_|\\___|\\__,_|         \r\n"
+"\r\n";
+#endif // CFG_CLI_ENABLED
+
+
+
+
+typedef struct {
+  uint32_t tap_hold_threshold_ms;
+} settings_t;
+
+
+typedef struct {
+  uint32_t input;
+  uint32_t output;
+  uint16_t layers;
+  uint16_t flags;
+} mapping_t;
+
+typedef struct {
+  uint32_t MAGIC;
+  uint16_t crc;
+  uint16_t version;
+  uint32_t len;
+} config_t;
+
+
+
+
+#define SETTINGS_FILE "/settings.cfg"
+File settings(InternalFS);
+
+
+// HID report descriptor using TinyUSB's template
+// Blackmagic Speed Editor Keyboard
+uint8_t const desc_hid_report[] =
+{
+  TUD_HID_REPORT_DESC_SPEED_EDITOR()
+};
+
+// USB HID object. For ESP32 these values cannot be changed after this declaration
+// desc report, desc len, protocol, interval, use out endpoint
+Adafruit_USBD_HID usb_se(desc_hid_report, sizeof(desc_hid_report), HID_ITF_PROTOCOL_NONE, CFG_SE_POLL_INTERVAL, true);
+DavinciResolve_USBD_Vendor usb_vendor;
+
+
+// HID report descriptor of the keyboard interface:
+//   - keyboard, report ID 1 (boot protocol capable: the report is then
+//     sent without ID, see kbd_send_report());
+//   - config (feature, ID 100) and monitor (input, ID 101) vendor
+//     collections, see config_hid_desc.h.
+uint8_t const desc_kbd_report[] =
+{
+  TUD_HID_REPORT_DESC_KEYBOARD( HID_REPORT_ID(REPORT_ID_KEYBOARD) ),
+  TUD_HID_REPORT_DESC_CONFIG_MONITOR()
+};
+
+// USB HID object. For ESP32 these values cannot be changed after this declaration
+// desc report, desc len, protocol, interval, use out endpoint
+Adafruit_USBD_HID usb_kbd(desc_kbd_report, sizeof(desc_kbd_report), HID_ITF_PROTOCOL_KEYBOARD, 2, false);
+
+// TinyUSB HID instance number of usb_kbd, set when it is declared in setup().
+static uint8_t kbd_hid_instance = Adafruit_USBD_HID::INVALID_INSTANCE;
+
+// Config channel of the feature report 100 (the CLI has its own).
+static config_channel_t usb_config_channel = CONFIG_CHANNEL_INIT;
+
+uint16_t usb_kbd_get_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen);
+void usb_kbd_set_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t const* buffer, uint16_t bufsize);
+
+
+
+
+
+uint16_t usb_get_report_callback (uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen);
+void usb_set_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t const* buffer, uint16_t bufsize);
+
+
+
+//--------------------------------------------------------
+// BLEClientDevise
+//--------------------------------------------------------
+
+
+BLEClientBas  clientBas;  // battery client
+BLEClientDis  clientDis;  // device information client
+BLEClientService clientHid(UUID16_SVC_HUMAN_INTERFACE_DEVICE);
+BLEClientCharacteristic hidInfo(UUID16_CHR_HID_INFORMATION);
+BLEClientCharacteristic reportMap(UUID16_CHR_REPORT_MAP);
+BLEClientHIDReportCharacteristic chr1;
+BLEClientHIDReportCharacteristic chr2;
+BLEClientHIDReportCharacteristic chr3;
+BLEClientHIDReportCharacteristic chr4;
+BLEClientHIDReportCharacteristic chr5;
+BLEClientHIDReportCharacteristic chr6;
+BLEClientHIDReportCharacteristic chr7;
+BLEClientHIDReportCharacteristic chr8;
+BLEClientHIDReportCharacteristic chr9;
+BLEClientHIDReportCharacteristic chr10;
+BLEClientHIDReportCharacteristic chr11;
+
+BLEClientHIDReportCharacteristic* identity_feature_report = nullptr;
+BLEClientHIDReportCharacteristic* leds_output_report = nullptr;
+BLEClientHIDReportCharacteristic* jog_input_report = nullptr;
+BLEClientHIDReportCharacteristic* jog_mode_output_report = nullptr;
+BLEClientHIDReportCharacteristic* jog_led_output_report = nullptr;
+BLEClientHIDReportCharacteristic* key_input_report = nullptr;
+BLEClientHIDReportCharacteristic* unknown_feature_report = nullptr;
+BLEClientHIDReportCharacteristic* auth_feature_report = nullptr;
+BLEClientHIDReportCharacteristic* batt_input_report = nullptr;
+BLEClientHIDReportCharacteristic* batt_feature_report = nullptr;
+BLEClientHIDReportCharacteristic* serial_feature_report = nullptr;
+
+BLEClientCharacteristic *chrs[] = {
+  &chr1,
+  &chr2,
+  &chr3,
+  &chr4,
+  &chr5,
+  &chr6,
+  &chr7,
+  &chr8,
+  &chr9,
+  &chr10,
+  &chr11,
+  &reportMap,
+  &hidInfo
+};
+
+BLEClientHIDReportCharacteristic* report_chrs[] ={
+  &chr1,
+  &chr2,
+  &chr3,
+  &chr4,
+  &chr5,
+  &chr6,
+  &chr7,
+  &chr8,
+  &chr9,
+  &chr10,
+  &chr11
+};
+
+void ble_scan_callback(ble_gap_evt_adv_report_t* report);
+void ble_connect_callback(uint16_t conn_handle);
+void ble_pairing_complete_callback(uint16_t conn_handle, uint8_t auth_status);
+void ble_connection_secured_callback(uint16_t conn_handle);
+void ble_disconnect_callback(uint16_t conn_handle, uint8_t reason);
+void ble_discovery(uint16_t conn_handle);
+
+void ble_reportCallback(BLEClientCharacteristic* chr, uint8_t* data, uint16_t len);
+
+// Only the DaVinci Resolve Speed Editor is accepted as peripheral.
+#define SED_VID 0x1EDB
+#define SED_PID 0xDA0E
+
+// Peers that turned out not to be a Speed Editor are remembered (until the
+// next MCU reset) so the scanner does not reconnect to them over and over.
+#define MAX_REJECTED_PEERS 8
+static uint8_t rejected_peers[MAX_REJECTED_PEERS][BLE_GAP_ADDR_LEN];
+static uint8_t rejected_peers_count = 0;
+static uint8_t rejected_peers_next = 0;
+static volatile bool rejecting_peer = false;
+
+static bool is_rejected_peer(const uint8_t* addr);
+static void reject_peer(uint16_t conn_handle);
+
+typedef struct __attribute__((__packed__)) {
+  uint8_t mod;
+  uint8_t reserved;
+  uint8_t key[6];
+} hid_kbd_report_t;
+
+// Sends a keyboard report with report ID 1, or without ID when the
+// host selected the boot protocol (BIOS, UEFI...), where the report
+// descriptor is ignored and the 8-byte boot report is expected.
+static bool kbd_send_report(const hid_kbd_report_t* report)
+{
+  bool boot = (kbd_hid_instance != Adafruit_USBD_HID::INVALID_INSTANCE) &&
+              (tud_hid_n_get_protocol(kbd_hid_instance) == HID_PROTOCOL_BOOT);
+  return usb_kbd.sendReport(boot ? 0 : REPORT_ID_KEYBOARD, report, sizeof(hid_kbd_report_t));
+}
+
+#define MAX_REPORT_PAYLOAD 32
+typedef struct {
+  uint8_t id;
+  uint8_t type;
+  uint8_t len;
+  uint8_t payload[MAX_REPORT_PAYLOAD];
+  uint32_t received_us;      // micros() at the notification (stats)
+} hid_report_t;
+
+
+#define MAX_QUEUE_MESSAGE 80
+QueueHandle_t msg_queue;
+
+// Resolve's output and feature reports for the Speed Editor (other
+// than the LEDs): queued by the USB callback, written over BLE by the
+// loop task (set_report_task()), so the USB task never waits for the
+// BLE link.
+#define SET_REPORT_MAX_LEN   64
+#define SET_REPORT_QUEUE_LEN 8
+#define SET_REPORT_SPACING_MS 15     // between two writes, as before
+typedef struct {
+  uint8_t  chr;                      // index in report_chrs
+  uint8_t  len;
+  uint8_t  data[SET_REPORT_MAX_LEN];
+} set_report_t;
+static QueueHandle_t set_report_queue;
+
+// GATT client operations on the Speed Editor (one at a time per
+// connection in the SoftDevice): the USB task forwards Resolve's
+// reports, the loop task writes the LEDs (led_overlay).
+static SemaphoreHandle_t ble_gatt_mutex;
+#define BLE_GATT_LOCK_TIMEOUT_MS 500
+
+#define SERIAL_NUMBER_LEN 32
+uint8_t SERIAL_NUMBER[SERIAL_NUMBER_LEN+1]={0};
+
+typedef enum {
+  UNKNOWN = 0,
+  SCANNING,
+  DISCONNECTED,
+  CONNECTING,
+  CONNECTED,
+  SECURED,
+  READY,
+  ATTACHING,
+  ATTACHED,
+  DETACHING,
+  DETACHED,
+  AUTHENTICATED,
+  RUNNING
+} state_t;
+
+
+#if defined(BOARD_ADAFRUIT_FEATHER_NRF52840)
+#define LED_STATE_OFF (!LED_STATE_ON)
+#elif defined(BOARD_MDK_NRF52840_DONGLE)
+
+#else
+#error Unsupported board
+#endif
+
+
+
+#if CFG_CLI_ENABLED
+// Commands are registered in setup(); "help" is built in.
+CliCommands cli_commands;
+
+Cli cli(6,CLI_LINE_MAX_LEN,&cli_commands, "$ ",banner);
+#endif // CFG_CLI_ENABLED
+
+
+void reset_mcu(uint32_t gpregret=0);
+void task_running(void);
+static void set_report_task(uint32_t now);
+static void set_report_flush(void);
+static void ble_check_interval(uint32_t now);
+
+// BLE connection interval requested from the Speed Editor, in units of
+// 1.25 ms: 6 = 7.5 ms, the shortest allowed. The peripheral may refuse
+// or pick a longer one: ble_check_interval() logs what was negotiated
+// and asks once more after the authentication.
+#define BLE_CONN_INTERVAL          6
+#define BLE_INTERVAL_RETRY_MS      3000   // after entering RUNNING
+#define BLE_INTERVAL_MAX_REQUESTS  2
+static bool led_write(uint8_t report_id, const uint8_t* data, uint16_t len);
+
+
+#define MAX_AUTHENTICATION_RETRY       (3u)
+#define AUTHENTICATION_RETRY_DELAY_MS  (5000u)
+
+static bool sed_authentication(void);
+bool authenticated;
+
+state_t state;
+
+void setup() {
+  // Configure GPIOs
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LED_STATE_ON);
+  pinMode(PIN_BUTTON1, INPUT_PULLUP);
+
+  // Start Debug Serial Interface
+  DBG_INIT();
+  DBG_PRINT("\nSpeedEditor Unleashed\n");
+
+  // Initialize Internal File System
+  InternalFS.begin();
+
+  settings.open(SETTINGS_FILE, FILE_O_READ);
+  // file existed
+  if ( settings )
+  {
+    DBG_PRINTLN("Settings found...");
+    
+    // uint32_t readlen;
+    // char buffer[64] = { 0 };
+    // readlen = settings.read(buffer, sizeof(buffer));
+
+    // buffer[readlen] = 0;
+    // DBG_PRINTLN(buffer);
+
+    settings.close();
+  }else
+  {
+    DBG_PRINTLN("Settings not found...\r\n   Using defaults...");
+
+    if( settings.open(SETTINGS_FILE, FILE_O_WRITE) )
+    {
+      DBG_PRINTLN("OK");
+      // settings.write(SETTINGS_FILE, strlen(SETTINGS_FILE));
+      settings.close();
+    }else
+    {
+      DBG_PRINTLN("Failed!");
+    }
+  }
+
+
+  DBG_PRINT("[SED] Initialization...\r\n");
+  state = UNKNOWN;
+
+  // Remapping: usage lists, built-in default config, engine
+  config_init();
+  engine_init();
+  led_init();
+  ble_gatt_mutex = xSemaphoreCreateMutex();
+  authenticated= false;
+
+  //TODO Check creation...
+  msg_queue= xQueueCreate(MAX_QUEUE_MESSAGE, sizeof(hid_report_t));
+  set_report_queue = xQueueCreate(SET_REPORT_QUEUE_LEN, sizeof(set_report_t));
+
+  DBG_PRINT("[BLE] Checking bonds\r\n");
+  bond_init();
+
+
+  // clear bonds if BUTTON A is pressed
+  uint32_t time= millis();
+  while(millis()-time<2000)
+  {
+    if (0 == digitalRead(PIN_BUTTON1))
+    {
+      DBG_PRINTF("[BLE] Clearing bonds\n");
+      Bluefruit.Central.clearBonds();
+      for(int t=0; t<4; ++t)
+      {
+        digitalWrite(LED_BUILTIN, LED_STATE_OFF);
+        delay(250);
+        digitalWrite(LED_BUILTIN, LED_STATE_ON);
+        delay(250);
+      }
+      break;
+    }
+    yield();
+    if (serialEvent && serialEventRun) serialEventRun();
+  }
+  digitalWrite(LED_BUILTIN, LED_STATE_OFF);
+
+  //********************************
+  // Configure USB stuff
+  //********************************
+  
+  TinyUSBDevice.begin();
+
+  // TinyUSBDevice.setVersion(0x0102);  
+  TinyUSBDevice.setDeviceVersion(0x0102);
+  //TinyUSBDevice.setLanguageDescriptor();
+  // USB layout, identical to a genuine Speed Editor for interfaces 0..2:
+  //   itf 0: vendor FF/03 (no endpoint)  \ grouped by an IAD
+  //   itf 1: DFU runtime                 /
+  //   itf 2: HID Speed Editor (EP 0x81 IN / 0x01 OUT, 10 ms)
+  // followed by our own additions:
+  //   itf 3  : HID keyboard (remapped keys, report ID 1) + config
+  //            (feature 100) and monitor (input 101) collections
+  //   itf 4-5: CDC Serial (if CFG_USB_CDC_ENABLED)
+  // The order of the begin() calls below defines the interface numbers.
+
+  // Declare SpeedEditor Private Interfaces (itf 0 and 1)
+  usb_vendor.begin();
+
+  // Declare SpeedEditor HID interface
+  usb_se.enableOutEndpoint(true);
+  usb_se.setPollInterval(CFG_SE_POLL_INTERVAL);
+  usb_se.setReportDescriptor(desc_hid_report, sizeof(desc_hid_report));
+  usb_se.setReportCallback(usb_get_report_callback, usb_set_report_callback);
+  usb_se.begin();
+
+  // Declare HID Keyboard (+ config/monitor collections)
+  usb_kbd.setStringDescriptor("Speed Editor Remapper");   // shown by Windows / Chrome (WebHID)
+  usb_kbd.setReportCallback(usb_kbd_get_report_callback, usb_kbd_set_report_callback);
+  kbd_hid_instance = Adafruit_USBD_HID::getInstanceCount();
+  usb_kbd.begin();
+
+#if CFG_USB_CDC_ENABLED
+  // Declare Serial (CDC)
+  Serial.begin(115200);
+#endif
+
+
+  //********************************
+  // Configure BLE stuff
+  //********************************
+
+  Bluefruit.configCentralBandwidth(BANDWIDTH_MAX);
+
+  Bluefruit.Security.setIOCaps(false,false,false);
+  // // Bluefruit.Security.setMITM(true);
+  // Bluefruit.Security.setPairPasskeyCallback(pair_passkey_callback);
+  // Set complete callback to print the pairing result
+  Bluefruit.Security.setPairCompleteCallback(ble_pairing_complete_callback);
+  // Set connection secured callback, invoked when connection is encrypted
+  Bluefruit.Security.setSecuredCallback(ble_connection_secured_callback);
+  // Callbacks for Central
+  Bluefruit.Central.setConnectCallback(ble_connect_callback);
+  Bluefruit.Central.setDisconnectCallback(ble_disconnect_callback);
+
+
+  Bluefruit.begin(0, 1);
+  
+  Bluefruit.setName("SpeedEditorRemapper");
+
+  // Configure Battery client
+  clientBas.begin();  
+
+  // Configure DIS client
+  clientDis.begin();
+
+  clientHid.begin();
+  chr1.begin(&clientHid);
+  chr2.begin(&clientHid);
+  chr3.begin(&clientHid);
+  chr4.begin(&clientHid);
+  chr5.begin(&clientHid);
+  chr6.begin(&clientHid);
+  chr7.begin(&clientHid);
+  chr8.begin(&clientHid);
+  chr9.begin(&clientHid);
+  chr10.begin(&clientHid);
+  chr11.begin(&clientHid);
+  reportMap.begin(&clientHid);
+  hidInfo.begin(&clientHid);
+
+  /* Start Central Scanning
+   * - Enable auto scan if disconnected
+   * - Interval = 100 ms, window = 80 ms
+   * - Don't use active scan
+   * - Start(timeout) with timeout = 0 will scan forever (until connected)
+   */
+  Bluefruit.Scanner.setRxCallback(ble_scan_callback);
+  Bluefruit.Scanner.restartOnDisconnect(true);
+  Bluefruit.Scanner.setInterval(160, 80); // in unit of 0.625 ms
+  Bluefruit.Scanner.filterUuid(BLEUuid(0x1812));   // only report HID service  
+  Bluefruit.Scanner.useActiveScan(false);
+  
+  state = SCANNING;
+
+  Bluefruit.Scanner.start(0);                   // // 0 = Don't stop scanning after n seconds
+  DBG_PRINTF("[BLE] Scanning...\r\n");
+
+
+#if CFG_CLI_ENABLED
+  //********************************
+  // Start cli
+  //********************************
+  config_cli_register(cli_commands);
+  stats_cli_register(cli_commands);
+  cli.begin(&Serial);
+#endif
+
+  DBG_PRINT("[SED] Initialization...DONE\r\n");
+}
+
+static bool led_state = LED_STATE_OFF;
+static uint32_t last_heartbeat_time=0;
+void loop()
+{
+  DBG_TASK();
+
+  // The nRF USB driver enables the D+ pull-up by itself as soon as VBUS is
+  // detected (USB_EVT_READY), i.e. right after boot, whatever we do in
+  // setup(). The host must not see the device before the Speed Editor is
+  // connected, authenticated and its serial number copied (READY state),
+  // otherwise it talks to a bridge that ignores every report and the USB
+  // serial number is the nRF chip id. Keep the device detached until then.
+  if(state < READY && NRF_USBD->USBPULLUP)
+  {
+    TinyUSBDevice.detach();
+    DBG_PRINTF("[USB] Detached until the Speed Editor is ready\n");
+  }
+
+#if CFG_CLI_ENABLED
+  if(Serial.dtr()) {
+    cli.update();
+  } else {
+    cli.reset();
+  }
+#endif
+
+  // PERSIST_CONFIG requested over USB: flash write, from this task
+  config_task();
+
+  uint32_t now= millis();
+  ble_check_interval(now);
+  stats_log(now);
+
+  // LEDs: Resolve's state with the mapping overlay, written over BLE
+  // from this task (paced, coalesced).
+  if(state == ATTACHED || state == AUTHENTICATED || state == RUNNING)
+  {
+    led_task(now, led_write);
+  }
+  if(state >= READY) set_report_task(now);
+  if((state >= READY) && (now-last_heartbeat_time > 250))
+  {
+    last_heartbeat_time=now;
+    led_state=!led_state;
+    digitalWrite(LED_BUILTIN, led_state);
+  }
+
+  switch(state)
+  {
+  case SCANNING:
+    break;
+  case DISCONNECTED:
+    DBG_PRINTF("[USB] Detaching...\n");
+    state = DETACHING;
+    break;
+  case DETACHING:
+    DBG_PRINTF("[USB] Detached...\n");
+    state = DETACHED;
+    break;
+  case DETACHED:
+    DBG_PRINTF("[USB] Resetting MCU...\n");
+    delay(500);
+    reset_mcu();
+    break;
+  case READY:
+  {
+    delay(500);
+
+    // Resetting msg queue;
+    xQueueReset(msg_queue);
+
+    // Trying to authenticate SpeedEditor
+    DBG_PRINTF("[SED] SpeedEditor Authentication...\n");
+
+    uint8_t retry=MAX_AUTHENTICATION_RETRY;
+    do
+    {
+      if(retry<MAX_AUTHENTICATION_RETRY)
+      {
+        DBG_PRINTF("[SED] Retrying...\n");
+        delay(AUTHENTICATION_RETRY_DELAY_MS);
+      }
+      --retry;
+      authenticated = sed_authentication();
+      if(authenticated){
+        DBG_PRINTF("[SED] Authentication...OK\n");
+      } else {
+        DBG_PRINTF("[SED] Authentication...FAILED\n");
+      }
+    } while(retry>0 && !authenticated);
+        
+    if(serial_feature_report && serial_feature_report->read(SERIAL_NUMBER, SERIAL_NUMBER_LEN)==SERIAL_NUMBER_LEN) {
+      DBG_PRINTF("[SED] SERIAL: %s\n\n", SERIAL_NUMBER);
+      TinyUSBDevice.setSerialDescriptor((const char*)SERIAL_NUMBER);
+    } else {
+      TinyUSBDevice.setSerialDescriptor(nullptr);
+    }
+
+    // Initial battery status, later updated by report 7 notifications.
+    if(batt_input_report) {
+      uint8_t batt[2];
+      if(batt_input_report->read(batt, sizeof(batt)) == sizeof(batt)) {
+        sed_set_battery(batt[0], batt[1]);
+        DBG_PRINTF("[SED] Battery: %u%%%s\n", batt[1], batt[0] ? " (charging)" : "");
+      }
+    }
+
+    DBG_PRINTF("[USB] Attaching...");
+    if(TinyUSBDevice.attach()) {
+      DBG_PRINTF("OK\n");
+    }
+    else
+    {
+      DBG_PRINTF("FAILED\n");
+    }
+    state = ATTACHING;
+    break;
+  }
+  case ATTACHING:
+  {
+    if(TinyUSBDevice.mounted()) {
+      DBG_PRINTF("[USB] Enumerated...\n");
+      state = ATTACHED;
+    }
+    break;
+  }
+  case ATTACHED:
+    if(authenticated) {
+      state = AUTHENTICATED;
+    }
+    break;
+  case AUTHENTICATED:
+  {
+    if(key_input_report && key_input_report->canNotify()) {
+      key_input_report->setNotifyCallback(ble_reportCallback, false);
+      DBG_PRINTF("[BLE] Enabling Key notifications (report %d-%d)\n", key_input_report->reportId(), key_input_report->reportType());
+      key_input_report->enableNotify();
+      delay(30);
+    }
+    if(jog_input_report && jog_input_report->canNotify()) {
+      jog_input_report->setNotifyCallback(ble_reportCallback, false);
+      DBG_PRINTF("[BLE] Enabling Jog notifications (report %d-%d)\n", jog_input_report->reportId(), jog_input_report->reportType());
+      jog_input_report->enableNotify();
+      delay(30);
+    }
+    if(batt_input_report && batt_input_report->canNotify()) {
+      batt_input_report->setNotifyCallback(ble_reportCallback, false);
+      DBG_PRINTF("[BLE] Enabling Batt notifications (report %d-%d)\n", batt_input_report->reportId(), batt_input_report->reportType());
+      batt_input_report->enableNotify();
+      delay(30);
+    }
+    DBG_PRINTF("\nAll set - ready to go !!\n");
+    delay(100);
+    state = RUNNING;
+    break;
+  }
+  case RUNNING:
+  {
+    task_running();
+    break;
+  }
+  default:
+    break;
+  }
+  yield();
+}
+
+
+
+// Last reports actually sent: a report is only sent when it changes,
+// and retried on the next tick when the endpoint was busy.
+static uint16_t          sent_se_keys[ENGINE_MAX_KEYS] = {0};
+static hid_kbd_report_t  sent_kbd_report = {0};
+static uint32_t          last_engine_run_ms = 0;
+// micros() at the key notification whose effect has not reached USB
+// yet (0: none), for the latency stats.
+static uint32_t          pending_key_us = 0;
+
+static void key_report_sent(void)
+{
+  if(pending_key_us == 0) return;
+  stats_latency(micros() - pending_key_us);
+  pending_key_us = 0;
+}
+
+hid_report_t report;
+
+static void comm_led_blink(void)
+{
+  led_state = !led_state;
+  digitalWrite(LED_BUILTIN, led_state);
+  last_heartbeat_time = millis()-50;
+}
+
+// Report forwarded to Resolve as is (jog, battery...), kept while the
+// Speed Editor endpoint is busy instead of being dropped.
+static hid_report_t fwd_pending;
+static bool         fwd_has_pending = false;
+static bool         fwd_delayed = false;      // counted in fwd_retries
+static uint32_t     fwd_since_ms = 0;
+// Given up after this long (host asleep, interface not polled), so the
+// queue keeps moving.
+#define FWD_TIMEOUT_MS 100
+
+// Jog report (ID 3): mode (0, 2: relative; 1, 3: absolute), signed
+// 32-bit value, one more byte.
+#define JOG_REPORT_ID 3
+static bool jog_relative(uint8_t mode) { return mode == 0 || mode == 2; }
+
+// Merges a jog report into the pending one, when it waits for the
+// endpoint: relative moves are added, an absolute position replaces the
+// older one. Not when the mode changed.
+static bool fwd_merge(const hid_report_t* r)
+{
+  if(!fwd_has_pending || r->id != JOG_REPORT_ID || fwd_pending.id != JOG_REPORT_ID) return false;
+  if(r->type != fwd_pending.type || r->len != fwd_pending.len || r->len < 5) return false;
+  if(r->payload[0] != fwd_pending.payload[0]) return false;
+  if(jog_relative(r->payload[0]))
+  {
+    int32_t total, delta;
+    memcpy(&total, fwd_pending.payload + 1, sizeof(total));
+    memcpy(&delta, r->payload + 1, sizeof(delta));
+    total += delta;
+    memcpy(fwd_pending.payload + 1, &total, sizeof(total));
+  }
+  else
+  {
+    memcpy(fwd_pending.payload, r->payload, r->len);
+  }
+  g_stats.fwd_merged++;
+  return true;
+}
+
+static void fwd_flush(void)
+{
+  if(!fwd_has_pending) return;
+  if(millis() - fwd_since_ms > FWD_TIMEOUT_MS)
+  {
+    fwd_has_pending = false;
+    fwd_delayed = false;
+    g_stats.fwd_dropped++;
+    return;
+  }
+  if(usb_se.ready() && usb_se.sendReport(fwd_pending.id, fwd_pending.payload, fwd_pending.len))
+  {
+    fwd_has_pending = false;
+    fwd_delayed = false;
+    g_stats.fwd_sent++;
+    comm_led_blink();
+  }
+  else if(!fwd_delayed)
+  {
+    fwd_delayed = true;
+    g_stats.fwd_retries++;
+  }
+}
+
+// Returns true when every report that changed has been sent.
+static bool send_engine_outputs(const engine_output_t* out)
+{
+  bool delivered = true;
+  // SpeedEditor key report forwarded to Resolve (report 4)
+  if(memcmp(out->se_keys, sent_se_keys, sizeof(sent_se_keys))!=0 && usb_se.ready())
+  {
+    if(usb_se.sendReport(4, out->se_keys, sizeof(sent_se_keys)))
+    {
+      memcpy(sent_se_keys, out->se_keys, sizeof(sent_se_keys));
+      key_report_sent();
+      comm_led_blink();
+      DBG_PRINTF("[USB] SED: ");
+      for(int t=0; t<ENGINE_MAX_KEYS; ++t) DBG_PRINTF("%04X ", sent_se_keys[t]);
+      DBG_PRINTF("\n");
+    }
+  }
+  if(memcmp(out->se_keys, sent_se_keys, sizeof(sent_se_keys))!=0) delivered = false;
+
+  // Keyboard report
+  hid_kbd_report_t kbd_report = {0};
+  kbd_report.mod = out->kbd_mod;
+  memcpy(kbd_report.key, out->kbd_keys, sizeof(kbd_report.key));
+  if(memcmp(&kbd_report, &sent_kbd_report, sizeof(kbd_report))!=0 && usb_kbd.ready())
+  {
+    if(kbd_send_report(&kbd_report))
+    {
+      sent_kbd_report = kbd_report;
+      key_report_sent();
+      comm_led_blink();
+      DBG_PRINTF("[USB] KBD: %02X - ", kbd_report.mod);
+      for(int t=0; t<6; ++t) DBG_PRINTF("0x%02X ", kbd_report.key[t]);
+      DBG_PRINTF("(layers 0x%03X)\n", out->layer_mask);
+    }
+  }
+  if(memcmp(&kbd_report, &sent_kbd_report, sizeof(kbd_report))!=0) delivered = false;
+  return delivered;
+}
+
+void task_running(void)
+{
+  bool run = false;
+
+  fwd_flush();
+
+  // Messages from the BLE callback, in order. A key report goes to the
+  // engine, which runs right after it (one key report per run, so that
+  // a short press is never hidden by the release that follows). Other
+  // reports (jog: ID 3, battery: ID 7) are forwarded as is; while one
+  // waits for the endpoint the next ones wait in the queue, except jog
+  // reports that can be merged into it.
+  while(xQueuePeek(msg_queue, &report, 0) == pdTRUE)
+  {
+    if(report.id==4 && report.type==1 && report.len!=0)
+    {
+      // Key report: payload = 6*uint16_t key codes (little-endian).
+      xQueueReceive(msg_queue, &report, 0);
+      uint16_t keys[ENGINE_MAX_KEYS] = {0};
+      memcpy(keys, report.payload, min((size_t)report.len, sizeof(keys)));
+      engine_set_keys(keys);
+      pending_key_us = report.received_us ? report.received_us : 1;
+      run = true;
+      break;
+    }
+    if(fwd_merge(&report))
+    {
+      xQueueReceive(msg_queue, &report, 0);
+      continue;
+    }
+    if(fwd_has_pending) break;          // endpoint still busy
+    xQueueReceive(msg_queue, &fwd_pending, 0);
+    fwd_has_pending = true;
+    fwd_since_ms = millis();
+    fwd_flush();
+  }
+
+  // Engine tick, every millisecond
+  uint32_t now = millis();
+  if(now != last_engine_run_ms) run = true;
+  if(!run) return;
+  last_engine_run_ms = now;
+
+  engine_output_t out;
+  engine_run(now, &out);
+  engine_delivered(send_engine_outputs(&out));
+  led_set_overlay(out.led_mask, out.led_value, out.jog_led_mask, out.jog_led_value, out.layer_mask);
+}
+
+// Writes one queued set report, the GATT lock held. Returns false when
+// the queue is empty.
+static bool set_report_write_one(TickType_t lock_wait)
+{
+  if(xSemaphoreTake(ble_gatt_mutex, lock_wait) != pdTRUE) return true;   // retried later
+  set_report_t r;
+  bool got = xQueueReceive(set_report_queue, &r, 0) == pdTRUE;
+  if(got)
+  {
+    report_chrs[r.chr]->write_resp(r.data, r.len);
+    g_stats.set_report_written++;
+  }
+  xSemaphoreGive(ble_gatt_mutex);
+  return got;
+}
+
+// Loop task: writes the queued set reports, one per
+// SET_REPORT_SPACING_MS (the old code waited that long before each).
+static void set_report_task(uint32_t now)
+{
+  static uint32_t last_write_ms = 0;
+  if(uxQueueMessagesWaiting(set_report_queue) == 0) return;
+  if(now - last_write_ms < SET_REPORT_SPACING_MS) return;
+  if(set_report_write_one(0)) last_write_ms = now;
+}
+
+// USB task, before a GET_REPORT: writes what is still queued, in order.
+static void set_report_flush(void)
+{
+  for(int t = 0; t <= SET_REPORT_QUEUE_LEN && uxQueueMessagesWaiting(set_report_queue) != 0; t++)
+  {
+    delay(SET_REPORT_SPACING_MS);
+    if(!set_report_write_one(pdMS_TO_TICKS(BLE_GATT_LOCK_TIMEOUT_MS))) break;
+  }
+}
+
+// Follows the connection parameters negotiated with the Speed Editor
+// (stats, traces) and, once running, asks again for the short interval
+// if the first request was not granted.
+static void ble_check_interval(uint32_t now)
+{
+  static uint32_t last_check_ms = 0;
+  static uint32_t running_since_ms = 0;
+  if(state != RUNNING)
+  {
+    running_since_ms = 0;
+    return;
+  }
+  if(running_since_ms == 0) running_since_ms = now ? now : 1;
+  if(now - last_check_ms < 1000) return;
+  last_check_ms = now;
+
+  BLEConnection* conn = Bluefruit.Connection(clientHid.connHandle());
+  if(!conn) return;
+  uint16_t interval = conn->getConnectionInterval();
+  if(interval != g_stats.ble_interval)
+  {
+    g_stats.ble_interval = interval;
+    g_stats.ble_slave_latency = conn->getSlaveLatency();
+    g_stats.ble_sup_timeout = conn->getSupervisionTimeout();
+    DBG_PRINTF("[BLE] Connection interval %u.%02u ms, slave latency %u, timeout %u ms\n",
+               (interval * 125) / 100, (interval * 125) % 100, g_stats.ble_slave_latency,
+               g_stats.ble_sup_timeout * 10);
+  }
+  if(interval > BLE_CONN_INTERVAL && g_stats.ble_interval_requests < BLE_INTERVAL_MAX_REQUESTS &&
+     now - running_since_ms >= BLE_INTERVAL_RETRY_MS)
+  {
+    g_stats.ble_interval_requests++;
+    bool ok = conn->requestConnectionParameter(BLE_CONN_INTERVAL);
+    DBG_PRINTF("[BLE] Interval above 7.5 ms: new request %s\n", ok ? "sent" : "FAILED");
+  }
+}
+
+// LED report write for led_task(). Never waits for the USB task: when
+// it is using the connection, the write is retried at the next slot.
+//
+// A write request (write_resp) waits for the Speed Editor's response,
+// one or two connection intervals during which the loop, and so the
+// mapping engine, is stopped. When the characteristic allows it (as HID
+// output reports usually do), the LEDs are written without response:
+// the call only queues the packet. Writes are paced (one per
+// LED_MIN_WRITE_INTERVAL_MS) and carry the whole LED state, so a lost
+// one is corrected by the next change.
+#define BLE_CHR_PROP_WRITE_WO_RESP  0x04   // ble_gatt_char_props_t bit
+static bool led_write(uint8_t report_id, const uint8_t* data, uint16_t len)
+{
+  BLEClientHIDReportCharacteristic* chr =
+    (report_id == SE_LED_REPORT_ID) ? leds_output_report : jog_led_output_report;
+  if(!chr) return true;      // not discovered: nothing to do
+  if(xSemaphoreTake(ble_gatt_mutex, 0) != pdTRUE) return false;
+  bool no_response = (chr->properties() & BLE_CHR_PROP_WRITE_WO_RESP) != 0;
+  uint16_t n = no_response ? chr->write(data, len) : chr->write_resp(data, len);
+  xSemaphoreGive(ble_gatt_mutex);
+  g_stats.led_write_no_response = no_response;
+  if(n == len) g_stats.led_writes++;
+  else         g_stats.led_write_failures++;
+  return n == len;
+}
+
+
+// ble_discovery() may be triggered both by the pairing complete callback
+// and by the connection secured callback (a first pairing with bonding
+// fires both). Run it only once per connection.
+static volatile bool discovery_started = false;
+
+void ble_discovery(uint16_t conn_handle)
+{
+  if(discovery_started)
+  {
+    DBG_PRINTF("[BLE] Discovery already done for this connection\n");
+    return;
+  }
+  discovery_started = true;
+
+  DBG_PRINTF("[BLE] Discovery...\n\n");
+
+  DBG_PRINTF("[BLE] Device Information Service...");
+  if ( clientDis.discover(conn_handle) )
+  {
+    DBG_PRINTF("FOUND\n");
+    char buffer[64+1];
+    
+    memset(buffer, 0, sizeof(buffer));
+    uint16_t count;
+    if ( (count=clientDis.getChars(UUID16_CHR_PNP_ID, buffer, sizeof(buffer)))!=0 )
+    {
+      DBG_PRINTF("[DIS] PNP_ID:\n");
+      DBG_PRINTF("[DIS]   src: %d\n",   *(uint8_t*)(&buffer[0]));
+      DBG_PRINTF("[DIS]   vid: %04X\n", *(uint16_t*)(&buffer[1]));
+      DBG_PRINTF("[DIS]   pid: %04X\n", *(uint16_t*)(&buffer[3]));
+      DBG_PRINTF("[DIS]   ver: %04X\n", *(uint16_t*)(&buffer[5]));
+    }
+    uint16_t vid = 0, pid = 0;
+    if(count >= 5) {
+      memcpy(&vid, &buffer[1], sizeof(vid));
+      memcpy(&pid, &buffer[3], sizeof(pid));
+    }
+    if(vid != SED_VID || pid != SED_PID)
+    {
+      DBG_PRINTF("[DIS] Not a Speed Editor (VID=%04X PID=%04X) - rejecting\n", vid, pid);
+      reject_peer(conn_handle);
+      return;
+    }
+
+    // read and print out Manufacturer
+    memset(buffer, 0, sizeof(buffer));
+    if ( clientDis.getManufacturer(buffer, sizeof(buffer)) )
+    {
+      DBG_PRINTF("[DIS] Manufacturer: %s\n", buffer);
+    }
+    // read and print out Model Number
+    memset(buffer, 0, sizeof(buffer));
+    if ( clientDis.getModel(buffer, sizeof(buffer)) )
+    {
+      DBG_PRINTF("[DIS] Model: %s\n", buffer);
+    }
+  }else
+  {
+    DBG_PRINTF("...NOT FOUND\n");
+    // The Speed Editor exposes a Device Information Service: without it we
+    // cannot check VID/PID, so this is not the peripheral we are looking for.
+    reject_peer(conn_handle);
+    return;
+  }
+  DBG_PRINTF("\n");
+
+  DBG_PRINTF("[BLE] HID Service...");
+  if ( clientHid.discover(conn_handle) )
+  {
+    DBG_PRINTF("FOUND\n");
+
+    uint16_t count;
+
+    count = Bluefruit.Discovery.discoverCharacteristic(conn_handle, chrs, sizeof(chrs)/sizeof(chrs[0]));
+    DBG_PRINTF("[HID] Found %d characteristics\n", count);
+    DBG_PRINTF("[HID] -HIDInfo\n");
+    DBG_PRINTF("[HID] -HIDReportMap\n");
+    for(int t=0; t<11; ++t)
+    {
+      if(chrs[t]->discovered())
+      {
+        delay(10); // Needed to give some time to the stack to finilized its internal processing.
+        BLEClientHIDReportCharacteristic* pchr= (BLEClientHIDReportCharacteristic*)chrs[t];
+        DBG_PRINTF("[HID] -HIDReport[%d]: %d - %d\n", t, pchr->reportId(), pchr->reportType());
+        if(pchr->reportId()==1 && pchr->reportType()==3) identity_feature_report= pchr;
+        if(pchr->reportId()==2 && pchr->reportType()==2) leds_output_report= pchr;
+        if(pchr->reportId()==3 && pchr->reportType()==1) jog_input_report= pchr;
+        if(pchr->reportId()==3 && pchr->reportType()==2) jog_mode_output_report= pchr;
+        if(pchr->reportId()==4 && pchr->reportType()==1) key_input_report= pchr;
+        if(pchr->reportId()==4 && pchr->reportType()==2) jog_led_output_report= pchr;
+        if(pchr->reportId()==5 && pchr->reportType()==3) unknown_feature_report= pchr;
+        if(pchr->reportId()==6 && pchr->reportType()==3) auth_feature_report= pchr;
+        if(pchr->reportId()==7 && pchr->reportType()==1) batt_input_report= pchr;
+        if(pchr->reportId()==7 && pchr->reportType()==3) batt_feature_report= pchr;
+        if(pchr->reportId()==8 && pchr->reportType()==3) serial_feature_report= pchr;
+      }
+    }
+    delay(10); // Needed to give some time to the stack to finilized its internal processing.
+  }else
+  {
+    DBG_PRINTF("FAILED\n");
+  }
+  DBG_PRINTF("\n");
+
+  // The bridge cannot work without these reports: they are dereferenced
+  // unconditionally by the authentication and the running loop.
+  if(!key_input_report || !jog_input_report || !auth_feature_report)
+  {
+    DBG_PRINTF("[HID] Missing mandatory report(s): key=%d jog=%d auth=%d - disconnecting\n",
+               key_input_report!=nullptr, jog_input_report!=nullptr, auth_feature_report!=nullptr);
+    Bluefruit.disconnect(conn_handle);
+    return;
+  }
+  
+
+  DBG_PRINTF("[BLE] Battery Service...");
+  if ( clientBas.discover(conn_handle) ) {
+    DBG_PRINTF("FOUND\n");
+  } else {
+    DBG_PRINTF("NOT FOUND\n");
+  }
+  DBG_PRINTF("\n");
+
+  delay(100);
+  BLEConnection* conn = Bluefruit.Connection( conn_handle );
+  uint16_t mtu = Bluefruit.getMaxMtu(BLE_GAP_ROLE_CENTRAL);
+  DBG_PRINTF("[BLE] Requesting MTU=%d  ...", mtu);
+  if(!conn->requestMtuExchange(mtu)) {
+    DBG_PRINTF("FAILED\n");
+  } else {
+    DBG_PRINTF("OK\n");
+  }
+  delay(100);
+  DBG_PRINTF("[BLE] Requesting Connection parameters update...");
+  g_stats.ble_interval_requests++;
+  if(!conn->requestConnectionParameter(BLE_CONN_INTERVAL)) {
+    DBG_PRINTF("FAILED\n");
+  } else {
+    DBG_PRINTF("OK\n");
+  }
+  DBG_PRINTF("\n");
+
+  state = READY;
+  DBG_PRINTF("[BLE] SpeedEditor Client configured...\n\n");
+}
+
+
+// Invoked when received GET_REPORT control request
+// Application must fill buffer report's content and return its length.
+// Return zero will cause the stack to STALL request
+uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen)
+{
+
+  DBG_PRINTF("[USB] getReport: %u - %u - %u \n", report_id, report_type, reqlen);
+  if(state < READY) {
+    DBG_PRINTF("[USB] getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
+    return 0;
+  }
+
+  // A report Resolve set before this request must be written first
+  // (e.g. the authentication: set, then get the answer).
+  set_report_flush();
+
+  uint16_t len=0;
+  for(int t=0; t<11; ++t)
+  {
+    if(report_chrs[t]->reportId() == report_id && report_chrs[t]->reportType() == report_type )
+    {
+      bool locked = xSemaphoreTake(ble_gatt_mutex, pdMS_TO_TICKS(BLE_GATT_LOCK_TIMEOUT_MS)) == pdTRUE;
+      delay(15);
+      len = report_chrs[t]->read(buffer, reqlen);
+      if(locked) xSemaphoreGive(ble_gatt_mutex);
+      break;
+    }
+  }
+  DBG_PRINTF("[USB] getReport: %d - %d: ", report_id, report_type);
+  for(int t=0; t<len; ++t)
+  {
+    DBG_PRINTF("%02X ", buffer[t]);
+  }
+  DBG_PRINTF("\n");
+ 
+  if(state!=RUNNING && report_id==6 && report_type==3 && buffer[0]==0x04 && buffer[1]==0x58 && buffer[2]==0x02)
+  {
+    state = AUTHENTICATED;
+  }
+
+  return len;
+}
+
+// Invoked when received SET_REPORT control request or
+// received data on OUT endpoint ( Report ID = 0, Type = 0 )
+void usb_set_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t const* buffer, uint16_t bufsize)
+{
+  
+  if(state < READY) 
+  {
+    DBG_PRINTF("[USB] setReport: %u - %u - %u - IGNORED\n", report_id, report_type, bufsize);
+    return;
+  }
+
+  if(report_id==0 && report_type==0)
+  {
+    report_id=buffer[0];
+    report_type=HID_REPORT_TYPE_OUTPUT;
+    ++buffer;
+    --bufsize;
+  }
+
+  // LEDs (reports 2 and 4): kept, and written with the mapping overlay
+  // from the loop task.
+  if(report_type == HID_REPORT_TYPE_OUTPUT && led_set_resolve(report_id, buffer, bufsize))
+  {
+    DBG_PRINTF("[USB] setReport: %d - %d: LEDs\n", report_id, report_type);
+    return;
+  }
+
+  for(int t=0; t<11; ++t)
+  {
+    if(report_chrs[t]->reportId() == report_id && report_chrs[t]->reportType() == report_type )
+    {
+      set_report_t r;
+      r.chr = (uint8_t) t;
+      r.len = (uint8_t) min((uint16_t) SET_REPORT_MAX_LEN, bufsize);
+      memcpy(r.data, buffer, r.len);
+      if(bufsize <= SET_REPORT_MAX_LEN && xQueueSend(set_report_queue, &r, 0) == pdTRUE)
+      {
+        g_stats.set_report_queued++;
+      }
+      else
+      {
+        g_stats.set_report_dropped++;
+        DBG_PRINTF("[USB] setReport %u - %u: DROPPED (%s)\n", report_id, report_type,
+                   bufsize > SET_REPORT_MAX_LEN ? "too long" : "queue full");
+      }
+      break;
+    }
+  }
+
+  DBG_PRINTF("[USB] setReport: %d - %d: ", report_id, report_type);
+  for(int t=0; t<bufsize; ++t) {
+    DBG_PRINTF("%02X ", buffer[t]);
+  }
+  DBG_PRINTF("\n");
+}
+
+
+// GET_REPORT on the keyboard interface: only the config feature
+// report (ID 100) is answered, everything else is STALLed.
+uint16_t usb_kbd_get_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen)
+{
+  if(report_id == REPORT_ID_CONFIG && report_type == HID_REPORT_TYPE_FEATURE)
+  {
+    uint16_t len = config_handle_get(&usb_config_channel, buffer, reqlen);
+    DBG_PRINTF("[CFG] get: %u bytes\n", len);
+    return len;
+  }
+  DBG_PRINTF("[USB] kbd getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
+  return 0;
+}
+
+// SET_REPORT on the keyboard interface: config feature report (ID 100).
+// The keyboard LED output report (ID 1) is ignored.
+void usb_kbd_set_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t const* buffer, uint16_t bufsize)
+{
+  if(report_id == REPORT_ID_CONFIG && report_type == HID_REPORT_TYPE_FEATURE)
+  {
+    DBG_PRINTF("[CFG] set: version %u command %u (%u bytes)\n",
+               bufsize > 0 ? buffer[0] : 0, bufsize > 1 ? buffer[1] : 0, bufsize);
+    config_handle_set(&usb_config_channel, buffer, bufsize);
+  }
+}
+
+
+
+
+/**
+ * Callback invoked when scanner pick up an advertising data
+ * @param report Structural advertising data
+ */
+void ble_scan_callback(ble_gap_evt_adv_report_t* report)
+{
+  if(is_rejected_peer(report->peer_addr.addr))
+  {
+    // Known non Speed Editor device: ignore it and keep scanning.
+    Bluefruit.Scanner.resume();
+    return;
+  }
+  // Connect to device with bleuart service in advertising
+  Bluefruit.Central.connect(report);
+}
+
+/**
+ * Callback invoked when an connection is established
+ * @param conn_handle
+ */
+void ble_connect_callback(uint16_t conn_handle)
+{
+  BLEConnection* conn = Bluefruit.Connection(conn_handle);
+
+  DBG_PRINTF("[BLE] Connected\n");
+
+  // HID device mostly require pairing/bonding
+  if(!conn->bonded()) {
+    DBG_PRINTF("[BLE] Request pairing...\n");
+    conn->requestPairing();
+  }
+  else
+  {
+    DBG_PRINTF("[BLE] Bonded...\n");
+  }
+}
+
+/**
+ * Callback invoked when a connection is dropped
+ * @param conn_handle
+ * @param reason is a BLE_HCI_STATUS_CODE which can be found in ble_hci.h
+ */
+void ble_disconnect_callback(uint16_t conn_handle, uint8_t reason)
+{
+  (void) conn_handle;
+  (void) reason;
+  DBG_PRINTF("[BLE] Disconnected, reason = 0x%02X\n",reason);
+  discovery_started = false;
+  if(rejecting_peer)
+  {
+    // USB is not attached yet: no need to reset the MCU, the scanner
+    // restarts automatically (restartOnDisconnect).
+    rejecting_peer = false;
+    state = SCANNING;
+    return;
+  }
+  state = DISCONNECTED;
+}
+
+
+void ble_pairing_complete_callback(uint16_t conn_handle, uint8_t auth_status)
+{
+  BLEConnection* conn = Bluefruit.Connection(conn_handle);
+
+  if (auth_status != BLE_GAP_SEC_STATUS_SUCCESS)
+  {
+    DBG_PRINTF("[BLE] Pairing...FAILED\n");
+
+    // disconnect
+    conn->disconnect();
+    return;
+  }
+
+  DBG_PRINTF("[BLE] Pairing...OK\n\n");
+
+  ble_discovery(conn_handle);
+}
+
+
+
+void ble_connection_secured_callback(uint16_t conn_handle)
+{
+  BLEConnection* conn = Bluefruit.Connection(conn_handle);
+
+  if ( !conn->secured() )
+  {
+    // It is possible that connection is still not secured by this time.
+    // This happens (central only) when we try to encrypt connection using stored bond keys
+    // but peer reject it (probably it remove its stored key).
+    // Therefore we will request an pairing again --> callback again when encrypted
+    DBG_PRINTF("[BLE] Not secured - request pairing");  
+    conn->requestPairing();
+  }
+  else
+  {
+    DBG_PRINTF("[BLE] Secured...\n");
+    if(conn->bonded())
+    {
+
+      BLEConnection* conn = Bluefruit.Connection( conn_handle );
+      bond_keys_t key;
+      conn->loadBondKey(&key);
+
+      uint8_t klen = key.own_enc.enc_info.ltk_len;
+      uint8_t kauth= key.own_enc.enc_info.auth;
+      uint8_t klesc= key.own_enc.enc_info.lesc;
+      DBG_PRINTF("[BLE] -LTK[%d:%d:%d]: 0x",klen,kauth,klesc);
+      for(int t=klen-1; t>=0; --t)
+      {
+        DBG_PRINTF("%02X",key.own_enc.enc_info.ltk[t]);
+      }
+      DBG_PRINTF("\n\n");
+
+
+      ble_discovery(conn_handle);
+    }
+  }
+}
+
+
+
+void ble_reportCallback(BLEClientCharacteristic* chr, uint8_t* data, uint16_t len)
+{
+  BLEClientHIDReportCharacteristic* report_chr= (BLEClientHIDReportCharacteristic*)chr;
+  hid_report_t report;
+  //TODO filter reports
+  DBG_PRINTF("[BLE] notif: %d - %d: ", report_chr->reportId(), report_chr->reportType());
+  for(int t=0; t<len; ++t) DBG_PRINTF("%02X ", data[t]);
+  DBG_PRINTF("\n");
+
+  if(state!=RUNNING || len>=MAX_REPORT_PAYLOAD) {
+    DBG_PRINTF("[BLE] notif ignored\n");
+    return;
+  }
+
+  report.id = report_chr->reportId();
+  report.type = report_chr->reportType();
+  report.len = len;
+  report.received_us = micros();
+
+  if(report.id == 7 && report.type == 1 && len >= 2) {
+    sed_set_battery(data[0], data[1]);
+  }
+  memcpy(report.payload, data, len);
+  xQueueSend(msg_queue, &report, 10*portTICK_PERIOD_MS);
+}
+
+
+
+
+
+static bool sed_authentication(void)
+{
+  challenge_t token;
+  challenge_t challenge;
+
+  // Clear challenge FSM
+  
+  token.id=0;
+  token.value=0;
+  DBG_PRINTF("[SED] Resetting Auth FSM   : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  delay(40);
+  auth_feature_report->write_resp(&token, sizeof(challenge_t));
+
+  
+  delay(40);
+  auth_feature_report->read(&challenge, sizeof(challenge_t));
+  DBG_PRINTF("[SED] Reading kbd challenge: %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
+  if(challenge.id!=0)
+  {
+    return false;
+  }
+
+  token.id= 1;
+  token.value=0;
+  DBG_PRINTF("[SED] Sending our challenge: %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  delay(40);
+  auth_feature_report->write_resp(&token, sizeof(challenge_t));
+
+  
+  delay(40);
+  auth_feature_report->read(&token, sizeof(challenge_t));
+  DBG_PRINTF("[SED] Reading kbd response : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  if(token.id!=2)
+  {
+    return false;
+  }
+
+  challenge.id = 3;
+  challenge.value = compute_auth(challenge.value);
+  DBG_PRINTF("[SED] Sending our response : %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
+  delay(40);
+  auth_feature_report->write_resp(&challenge, sizeof(challenge_t));
+
+  delay(40);
+  auth_feature_report->read(&token, sizeof(challenge_t));
+  DBG_PRINTF("[SED] Reading Auth result  : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  if(token.id!=4)
+  {
+    return false;
+  }
+  return true;
+}
+
+void reset_mcu(uint32_t gpregret)
+{
+  // disable SD
+  sd_softdevice_disable();
+
+  // Disable all interrupts
+  NVIC->ICER[0]=0xFFFFFFFF;
+  NVIC->ICPR[0]=0xFFFFFFFF;
+#if defined(__NRF_NVIC_ISER_COUNT) && __NRF_NVIC_ISER_COUNT == 2
+  NVIC->ICER[1]=0xFFFFFFFF;
+  NVIC->ICPR[1]=0xFFFFFFFF;
+#endif
+
+  NRF_POWER->GPREGRET = gpregret;
+
+  NVIC_SystemReset();
+
+  // maybe yield ?
+  while(1) {}
+}
+
+
+// Note: printf() is retargeted by the Adafruit core (cores/nRF5/main.cpp),
+// which defines _write() according to CFG_LOGGER (1 = Serial1, see
+// platformio.ini). Do not define _write() here: it would clash at link time.
+
+
+
+
+static bool is_rejected_peer(const uint8_t* addr)
+{
+  for(uint8_t t=0; t<rejected_peers_count; ++t)
+  {
+    if(memcmp(rejected_peers[t], addr, BLE_GAP_ADDR_LEN)==0) return true;
+  }
+  return false;
+}
+
+static void reject_peer(uint16_t conn_handle)
+{
+  BLEConnection* conn = Bluefruit.Connection(conn_handle);
+  if(conn)
+  {
+    ble_gap_addr_t addr = conn->getPeerAddr();
+    if(!is_rejected_peer(addr.addr))
+    {
+      memcpy(rejected_peers[rejected_peers_next], addr.addr, BLE_GAP_ADDR_LEN);
+      rejected_peers_next = (rejected_peers_next+1) % MAX_REJECTED_PEERS;
+      if(rejected_peers_count < MAX_REJECTED_PEERS) ++rejected_peers_count;
+    }
+  }
+  rejecting_peer = true;
+  Bluefruit.disconnect(conn_handle);
+}

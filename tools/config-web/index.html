@@ -1,0 +1,439 @@
+<!doctype html>
+<!--
+    Speed Editor remapper configuration.
+    Fork of hid-remapper's config-tool-web (index.html),
+    Copyright (c) 2023 Jacek Fedorynski, MIT License (see LICENSE).
+-->
+<html style="scrollbar-gutter: stable both-edges;">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        .drag_handle { cursor: grab; user-select: none; font-size: 1.2em; }
+        .mapping_container.dragging { opacity: 0.4; }
+        /* Keyboard and Speed Editor drawn in the input / output dialogs. */
+        .usage_modal .modal-dialog { max-width: min(1140px, calc(100vw - 32px)); }
+        .visual_scroll { overflow-x: auto; }
+        .visual_board { --u: 32px; position: relative; margin: 12px 0 8px; }
+        .visual_key { position: absolute; display: flex; flex-direction: column; align-items: center;
+            justify-content: center; padding: 0 1px; border: 0; border-radius: 4px; line-height: 1.1;
+            white-space: pre-line; text-align: center; overflow: hidden; font-size: calc(var(--u) * 0.32); }
+        .visual_se .visual_key, .visual_leds .visual_key, .visual_layers .visual_key, .visual_macros .visual_key { font-size: calc(var(--u) * 0.17); font-weight: 600; }
+        .visual_macros .visual_key { justify-content: flex-start; padding: 4px 3px; }
+        .macro_key_preview { font-weight: 400; font-size: calc(var(--u) * 0.15); opacity: 0.9; margin-top: 2px;
+            overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+        button.visual_key.empty:not(.selected) { background: #9ec5fe; }
+        button.visual_key { background: #0d6efd; color: #fff; }
+        button.visual_key:hover { background: #0b5ed7; }
+        span.visual_key { background: #e9ecef; color: #adb5bd; cursor: default; }
+        button.visual_key.selected { background: #fd7e14; box-shadow: 0 0 0 2px #212529; }
+        button.visual_key.used::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px;
+            height: 6px; border-radius: 50%; background: #ffc107; }
+        .visual_leds button.visual_key::before { content: ''; width: 7px; height: 7px; border-radius: 50%;
+            background: #ff4d4d; margin-bottom: 2px; flex: none; }
+        .visual_wheel { position: absolute; border-radius: 50%; background: #e9ecef; color: #adb5bd;
+            display: flex; align-items: center; justify-content: center; font-size: 11px; }
+    </style>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+    <title>Speed Editor Remapper Configuration</title>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.min.js" integrity="sha384-QJHtvGhmr9XOIpI6YVutG+2QOK9T+ZnN4kzFN1RtK3zEFEIsxhlmWl5/YESvpZ13" crossorigin="anonymous"></script>
+    <script src="code.js" type="module"></script>
+</head>
+
+<body>
+
+    <div class="container d-flex flex-column" style="max-width: 900px; min-height: 100vh;">
+
+        <h1 class="mt-sm-5 mt-3">Speed Editor Remapper Configuration</h1>
+
+        <div class="row my-4">
+            <div class="col">
+                <button id="open_device" type="button" class="btn btn-primary w-100">Open device</button>
+            </div>
+            <div class="col">
+                <button id="load_from_device" type="button" class="btn btn-primary w-100">Load from device</button>
+            </div>
+            <div class="col">
+                <button id="save_to_device" type="button" class="btn btn-primary w-100 position-relative">
+                    <span id="save_to_device_checkmark" class="position-absolute top-0 start-100 translate-middle badge bg-success rounded-pill d-none">&check;</span>
+                    <span>Save to device</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="error" class="alert alert-danger d-none"></div>
+
+        <div class="nav nav-tabs" id="nav-tab" role="tablist">
+            <button class="nav-link active" id="nav-mappings-tab" data-bs-toggle="tab" data-bs-target="#nav-mappings" type="button" role="tab">Mappings</button>
+            <button class="nav-link" id="nav-settings-tab" data-bs-toggle="tab" data-bs-target="#nav-settings" type="button" role="tab">Settings</button>
+            <button class="nav-link" id="nav-macros-tab" data-bs-toggle="tab" data-bs-target="#nav-macros" type="button" role="tab">Macros</button>
+            <button class="nav-link" id="nav-actions-tab" data-bs-toggle="tab" data-bs-target="#nav-actions" type="button" role="tab">JSON</button>
+            <button class="nav-link" id="nav-monitor-tab" data-bs-toggle="tab" data-bs-target="#nav-monitor" type="button" role="tab">Monitor</button>
+            <button class="nav-link" id="nav-examples-tab" data-bs-toggle="tab" data-bs-target="#nav-examples" type="button" role="tab">Examples</button>
+        </div>
+
+        <div class="tab-content flex-grow-1">
+
+            <div class="tab-pane active" id="nav-mappings" role="tabpanel" tabindex="0">
+
+                <div class="row pb-2 mt-3" style="overflow-x: auto;">
+                    <div style="min-width: 860px; width: 100%;">
+                        <div class="row my-2 align-items-end">
+                            <div class="col-auto" style="width: 2.5rem;"></div>
+                            <div class="col-3 text-center"><a href="#" id="input-column-header" class="text-decoration-none text-reset d-block">Input</a></div>
+                            <div class="col-3 text-center"><a href="#" id="output-column-header" class="text-decoration-none text-reset d-block">Output</a></div>
+                            <div class="col">
+                                <div class="d-flex align-items-end">
+                                    <div class="flex-fill text-center"><a href="#" id="layer-column-header" class="text-decoration-none text-reset d-block">Layer</a></div>
+                                    <div class="text-start pt-1" style="writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1.2em;">Sticky<br>Tap<br>Double tap<br>Hold</div>
+                                </div>
+                            </div>
+                            <!-- Scale column hidden (always 1 here); the value is still loaded, saved and exported. -->
+                            <div class="col-1 text-center d-none" title="Scaling: leave at 1. 0 makes the mapping produce nothing (e.g. force an LED off).">Scale</div>
+                            <div class="col-auto" style="width: 3.25rem;"></div>
+                        </div>
+
+                        <div id="mappings">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-center mt-2 mb-3">
+                    <button id="add_mapping" type="button" class="btn btn-primary">Add mapping</button>
+                </div>
+
+            </div>
+
+            <div class="tab-pane" id="nav-settings" role="tabpanel" tabindex="0">
+
+                <div class="row mt-4">
+                    <div class="col-4 text-end">
+                        Unmapped keys sent to Resolve on layer
+                    </div>
+                    <div class="col-8" id="unmapped_passthrough_container">
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="tap_hold_threshold_input" class="col-form-label">Tap-hold threshold</label>
+                    </div>
+                    <div class="col-auto">
+                        <div class="input-group">
+                            <input type="number" id="tap_hold_threshold_input" class="form-control text-end" style="max-width: 100px;">
+                            <span class="input-group-text">ms</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="double_tap_window_input" class="col-form-label">Double tap window</label>
+                    </div>
+                    <div class="col-auto">
+                        <div class="input-group">
+                            <input type="number" min="1" id="double_tap_window_input" class="form-control text-end" style="max-width: 100px;">
+                            <span class="input-group-text">ms</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="kbd_layout_select" class="col-form-label">Keyboard layout</label>
+                    </div>
+                    <div class="col-auto">
+                        <select id="kbd_layout_select" class="form-select" style="max-width: 220px;"></select>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="macro_entry_duration_input" class="col-form-label">Macro step duration</label>
+                    </div>
+                    <div class="col-auto">
+                        <div class="input-group">
+                            <input type="number" min="1" max="256" id="macro_entry_duration_input" class="form-control text-end" style="max-width: 100px;">
+                            <span class="input-group-text">ms</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="cam_led_blink_checkbox" class="col-form-label">CAM LED blink on layer change</label>
+                    </div>
+                    <div class="col-auto">
+                        <input type="checkbox" id="cam_led_blink_checkbox" class="form-check-input align-middle">
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-4 text-end">
+                        <label for="exclusive_sticky_layers_checkbox" class="col-form-label">Exclusive sticky layers</label>
+                    </div>
+                    <div class="col-auto">
+                        <input type="checkbox" id="exclusive_sticky_layers_checkbox" class="form-check-input align-middle">
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <p><em>With CAM LED blink, the CAMn LED blinks for about a second when layer n (1..9) becomes active.</em></p>
+                    <p><em>With Exclusive sticky layers, a sticky mapping to "Layer n" that turns on turns off the other sticky layers: one latched layer at a time, the same mapping again goes back to the base layer. Layers held by non-sticky mappings still add to it. Without it, sticky layers add up.</em></p>
+                <p><em>Layers: B is the base layer, active when no other layer is; layers 1..9 are activated by mappings to "Layer 1".."Layer 9".</em></p>
+                </div>
+            </div>
+
+            <div class="tab-pane" id="nav-macros" role="tabpanel" tabindex="0">
+
+                <div class="accordion mt-4" id="macros_container">
+
+                </div>
+
+                <div class="row mt-3">
+                    <em>Each step lists the keys pressed together. Up to 32 items per macro (keys and step separators).</em>
+                </div>
+
+            </div>
+
+            <div class="tab-pane" id="nav-actions" role="tabpanel" tabindex="0">
+
+                <div class="row mt-4">
+                    <div class="col-4">
+                        <button id="download_json" type="button" class="btn btn-primary w-100">Export JSON</button>
+                    </div>
+                    <div class="col-4">
+                        <button id="upload_json" type="button" class="btn btn-primary w-100">Import JSON</button>
+                    </div>
+                </div>
+
+                <div class="row mt-4">
+                    <em>The JSON files are the ones tools/config-tool reads and writes (set_config.py, get_config.py).
+                        Imported files may use readable names ("CAM1", "LAlt", "Layer 1 active", "LED LIVE_OWR") as well as hex usages.</em>
+                </div>
+
+            </div>
+
+            <div class="tab-pane" id="nav-monitor" role="tabpanel" tabindex="0">
+
+                <p class="mt-4">Not available yet: the firmware doesn't send monitor reports.</p>
+                <p class="text-muted">The CLI's <span class="font-monospace">cfg show</span> lists the current mappings, and the debug traces show the keys received from the Speed Editor.</p>
+
+            </div>
+
+            <div class="tab-pane" id="nav-examples" role="tabpanel" tabindex="0">
+
+                <ul id="examples" class="mt-4 list-group">
+
+                </ul>
+
+            </div>
+
+        </div>
+
+        <div class="text-center text-muted mt-4 mb-4">
+            Based on the <a class="text-reset" href="https://www.remapper.org/">HID Remapper</a> configuration tool.
+        </div>
+
+    </div>
+
+    <template id="mapping_template">
+        <div class="row mb-1 mapping_container">
+            <div class="col-auto d-flex align-items-center px-1" style="width: 2.5rem;">
+                <span class="drag_handle text-muted me-1" title="Drag to move this mapping">⠿</span>
+                <span class="scaling_warning text-warning fw-bold d-none me-1">!</span>
+            </div>
+            <div class="col-3">
+                <button type="button" class="btn btn-primary w-100 source_button">
+                    <span class="button_label">source</span>
+                </button>
+            </div>
+            <div class="col-3">
+                <button type="button" class="btn btn-primary w-100 target_button">
+                    <span class="button_label">target</span>
+                </button>
+            </div>
+            <div class="col">
+                <div class="d-flex lh-1 text-center">
+                    <div class="flex-fill row gx-0 flex-nowrap justify-content-center layer_checkboxes">
+                    </div>
+                    <div class="row gx-1">
+                        <div class="col-auto ms-1" title="Sticky">
+                            <input class="form-check-input sticky_checkbox" type="checkbox" value="">
+                            <br><span class="text-muted small">S</span>
+                        </div>
+                        <div class="col-auto" title="Tap">
+                            <input class="form-check-input tap_checkbox" type="checkbox" value="">
+                            <br><span class="text-muted small">T</span>
+                        </div>
+                        <div class="col-auto" title="Double tap: active while the key is held on its second press. A single tap of this key then waits for the double tap window.">
+                            <input class="form-check-input double_tap_checkbox" type="checkbox" value="">
+                            <br><span class="text-muted small">2&times;</span>
+                        </div>
+                        <div class="col-auto" title="Hold">
+                            <input class="form-check-input hold_checkbox" type="checkbox" value="">
+                            <br><span class="text-muted small">H</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-1 px-0 d-none"><input class="form-control scaling_input text-end px-1" type="number"></div>
+            <div class="col-auto" style="width: 3.25rem;"><button type="button" class="btn btn-danger delete_button" title="Delete this mapping">×</button></div>
+        </div>
+    </template>
+
+    <template id="layer_checkbox_template">
+        <div class="col-auto" style="width: 1.3rem;">
+            <input class="form-check-input" type="checkbox" value="">
+            <br><span class="text-muted small"></span>
+        </div>
+    </template>
+
+    <template id="usage_button_template">
+        <button type="button" class="btn btn-primary usage_button m-1"></button>
+    </template>
+
+    <template id="example_template">
+        <li class="list-group-item border border-0"><a class="text-muted" href="javascript:void(0);"></a></li>
+    </template>
+
+    <template id="macro_template">
+        <div class="accordion-item" id="macro_N">
+            <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse_X">
+                    <span class="macro_name flex-shrink-0">Macro N</span>
+                    <span class="macro_preview text-muted px-3 flex-fill text-truncate"></span>
+                </button>
+            </h2>
+            <div id="collapse_X" class="accordion-collapse collapse" data-bs-parent="#macros_container">
+                <div class="accordion-body">
+                    <div class="macro_entries">
+                    </div>
+                    <div class="mt-1">
+                        <button type="button" class="add_macro_entry btn btn-outline-primary">+</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template id="macro_entry_template">
+        <div class="macro_entry row g-1 mt-1">
+
+            <div class="add_item_container col-auto">
+                <button type="button" class="add_macro_item btn btn-outline-primary">+</button>
+            </div>
+        </div>
+    </template>
+
+    <template id="macro_item_template">
+        <div class="btn-group macro_item col-auto">
+            <button type="button" class="delete_macro_item btn btn-danger">×</button>
+            <button type="button" class="macro_item_usage btn btn-primary" data-hid-usage="0x00000000">
+                <span class="button_label">Nothing</span>
+            </button>
+        </div>
+    </template>
+
+    <div id="source_usage_modal" class="modal fade usage_modal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title usage_modal_title">Select input</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" style="overflow-y: scroll;">
+                    <div class="row">
+                        <div class="col">
+                        </div>
+                        <div class="col-3 position-relative">
+                            <span class="position-absolute top-50 start-100 badge bg-success rounded-pill have_preferred_result_checkmark d-none" style="translate: -100% -50%">&check;</span>
+                            <input type="text" class="form-control usage_search_box" placeholder="Search">
+                        </div>
+                    </div>
+                    <ul class="nav nav-tabs mt-2 usage_view_tabs">
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="se">Speed Editor</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="layers">Layers</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="list">List</button></li>
+                    </ul>
+                    <div class="usage_view visual_scroll" data-view="se"><div class="visual_board visual_se"></div></div>
+                    <div class="usage_view" data-view="layers">
+                        <div class="visual_scroll"><div class="visual_board visual_layers"></div></div>
+                        <small class="text-muted">Pressed while the layer is active: e.g. "Layer 1 active" to an LED lights it while in layer 1. Tick the layers the mapping applies in (all of them is simplest): with only B ticked, it is off whenever another layer is active.</small>
+                    </div>
+                    <div class="usage_view" data-view="list">
+                        <h6 class="mt-3 mb-0 text-muted">Speed Editor keys</h6>
+                        <div class="col speededitor_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Layers</h6>
+                        <div class="col other_usages">
+                        </div>
+                        <div class="col extra_usages mt-3">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="target_usage_modal" class="modal fade usage_modal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title usage_modal_title">Select output</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" style="overflow-y: scroll;">
+                    <div class="row">
+                        <div class="col">
+                        </div>
+                        <div class="col-3 position-relative">
+                            <span class="position-absolute top-50 start-100 badge bg-success rounded-pill have_preferred_result_checkmark d-none" style="translate: -100% -50%">&check;</span>
+                            <input type="text" class="form-control usage_search_box" placeholder="Search">
+                        </div>
+                    </div>
+                    <ul class="nav nav-tabs mt-2 usage_view_tabs">
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="keyboard">Keyboard</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="se">Speed Editor</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="leds">LEDs</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="layers">Layers</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="macros">Macros</button></li>
+                        <li class="nav-item"><button type="button" class="nav-link" data-view="list">List</button></li>
+                    </ul>
+                    <div class="usage_view" data-view="keyboard">
+                        <div class="visual_scroll"><div class="visual_board visual_keyboard"></div></div>
+                        <small class="text-muted">F13 to F24, keypad =, Power, the Japanese keys and (US layout) Non-US \ |: in the <a href="#" class="show_list_view">List</a>.</small>
+                    </div>
+                    <div class="usage_view visual_scroll" data-view="se"><div class="visual_board visual_se"></div></div>
+                    <div class="usage_view" data-view="leds">
+                        <div class="visual_scroll"><div class="visual_board visual_leds"></div></div>
+                        <small class="text-muted">Keys with an LED; JOG, SHTL and SCRL are the jog mode LEDs.</small>
+                    </div>
+                    <div class="usage_view" data-view="layers">
+                        <div class="visual_scroll"><div class="visual_board visual_layers"></div></div>
+                        <small class="text-muted">"Layer n" is active while the key is held; with Sticky, each press turns it on or off. With Exclusive sticky layers (Settings), one sticky layer at a time.</small>
+                    </div>
+                    <div class="usage_view" data-view="macros">
+                        <div class="visual_scroll"><div class="visual_board visual_macros"></div></div>
+                        <small class="text-muted">Macros are edited in the Macros tab of the page; light buttons are empty macros. Hover a macro for its full content.</small>
+                    </div>
+                    <div class="usage_view" data-view="list">
+                        <h6 class="mt-3 mb-0 text-muted">Keyboard</h6>
+                        <div class="col keyboard_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Speed Editor keys (sent to Resolve)</h6>
+                        <div class="col speededitor_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Speed Editor LEDs</h6>
+                        <div class="col leds_usages">
+                        </div>
+                        <h6 class="mt-3 mb-0 text-muted">Layers and macros</h6>
+                        <div class="col other_usages">
+                        </div>
+                        <div class="col extra_usages mt-3">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" class="d-none" id="file_input">
+
+</body>
+
+</html>
