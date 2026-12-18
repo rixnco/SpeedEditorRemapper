@@ -96,8 +96,8 @@
                                     <div class="text-start pt-1" style="writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1.2em;">Sticky<br>Tap<br>Double tap<br>Hold</div>
                                 </div>
                             </div>
-                            <!-- Scale: shown on the rows where it is a speed (jog wheel input, mouse axis output); elsewhere the value is kept (loaded, saved, exported) and a row whose scale isn't 1 shows a "!". -->
-                            <div class="col-auto px-0 text-center" style="width: 4rem;" title="Jog wheel input: units per step (pixels, wheel steps or presses). Mouse axis output: speed. Elsewhere hidden (1; 0 makes the mapping produce nothing).">Scale</div>
+                            <!-- Scale: shown on the rows where it is a speed (jog wheel input, mouse axis output); elsewhere it is 1 (also on a loaded or imported mapping). -->
+                            <div class="col-auto px-0 text-center" style="width: 4rem;" title="Jog wheel input: units per step (pixels, wheel steps or presses). Mouse axis output: speed. Elsewhere hidden, and 1.">Scale</div>
                         </div>
 
                         <div id="mappings">
@@ -249,7 +249,6 @@
             <div class="col-auto d-flex align-items-center px-1" style="width: 4.75rem;">
                 <span class="drag_handle text-muted me-3" title="Drag to move this mapping">⠿</span>
                 <button type="button" class="btn btn-danger delete_button" title="Delete this mapping">×</button>
-                <span class="scaling_warning text-warning fw-bold d-none ms-1">!</span>
             </div>
             <div class="col-3">
                 <button type="button" class="btn btn-primary w-100 source_button">

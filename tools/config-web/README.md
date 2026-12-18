@@ -35,10 +35,9 @@ boot).
   order is kept by Save to device and the JSON export. The Scale column
   is editable on the rows where it is a speed: jog wheel inputs (units
   per step) and mouse axis outputs (see the config tool's README).
-  Elsewhere it is hidden: new mappings use 1, and a loaded or imported
-  scale is kept as is (saved and exported); such a row whose scale isn't
-  1 shows a "!" (its tooltip gives the value). 0 makes the mapping
-  produce nothing.
+  Elsewhere it is hidden and set to 1, also on a loaded or imported
+  mapping (its other value would only change how the key acts, or with
+  0 make it produce nothing).
   The input and output dialogs draw the keys where they are: a PC
   keyboard (ISO with the French layout, ANSI with the US one), the
   Speed Editor (input: with its jog wheel, the big circle, and two round

@@ -634,6 +634,9 @@ function add_mapping(mapping) {
     double_tap_checkbox.checked = mapping['double_tap'];
     double_tap_checkbox.addEventListener("change", double_tap_onclick(mapping, double_tap_checkbox));
     const scaling_input = clone.querySelector(".scaling_input");
+    if (!scaling_matters(mapping)) {
+        mapping['scaling'] = DEFAULT_SCALING;
+    }
     scaling_input.value = mapping['scaling'] / 1000;
     scaling_input.addEventListener("input", scaling_onchange(mapping, scaling_input));
     update_scaling_cell(mapping, clone);
@@ -953,15 +956,15 @@ function scaling_matters(mapping) {
 }
 
 // Shows the Scale input of a row where it matters; elsewhere hides it
-// and flags a scale that isn't 1 with a "!".
+// and sets the scale to 1.
 function update_scaling_cell(mapping, row) {
     const matters = scaling_matters(mapping);
-    row.querySelector('.scaling_input').classList.toggle('invisible', !matters);
-    const warning = row.querySelector('.scaling_warning');
-    const odd = !matters && mapping['scaling'] != DEFAULT_SCALING;
-    warning.classList.toggle('d-none', !odd);
-    warning.title = odd ? 'Scale ' + mapping['scaling'] / 1000 +
-        ' (shown only for the jog wheel and the mouse axes; 1 is the normal value, 0 makes the mapping produce nothing)' : '';
+    const input = row.querySelector('.scaling_input');
+    input.classList.toggle('invisible', !matters);
+    if (!matters) {
+        mapping['scaling'] = DEFAULT_SCALING;
+        input.value = 1;
+    }
 }
 
 function scaling_onchange(mapping, element) {
