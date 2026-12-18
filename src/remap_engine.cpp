@@ -107,6 +107,20 @@ static uint8_t macro_current = 0;        // macro being played
 static uint8_t macro_pos = 0;            // first item of the current step
 static uint8_t macro_frames_left = 0;    // delivered frames left after this one
 static bool    macro_shown = false;      // current step part of the last output
+static bool    macro_step_moved = false; // mouse moves of the current step done
+
+// Mouse movement left to send, per axis, in 1/1000 of a unit (pixel or
+// wheel step), and the time of the last engine_run() (continuous moves
+// are proportional to the time elapsed).
+static int32_t  mouse_acc[ENGINE_MOUSE_AXES];
+static uint32_t last_run_ms = 0;
+static uint32_t run_dt_ms = 0;
+// Longest time counted for one run: no jump after a pause.
+#define MAX_RUN_DT_MS 20
+// A wheel moves one step per 50 ms at scaling 1.
+#define WHEEL_MS_PER_STEP 50
+// Movement left to send at most, per axis (1/1000 unit).
+#define MAX_MOUSE_ACC (4 * 127 * 1000)
 
 
 static bool is_layer_target(uint32_t usage, uint8_t* layer);
@@ -147,6 +161,8 @@ void engine_init(void)
   macro_queue_count = 0;
   macro_playing = false;
   snapshot_valid = false;
+  memset(mouse_acc, 0, sizeof(mouse_acc));
+  last_run_ms = 0;
 }
 
 void engine_set_keys(const uint16_t keys[ENGINE_MAX_KEYS])
@@ -248,9 +264,47 @@ static void trigger_macro(uint32_t target)
   macro_queue_count++;
 }
 
-static void add_pulse(uint32_t target)
+// Mouse axis of a target: 0 X, 1 Y, 2 wheel, 3 pan; -1 if none.
+static int8_t mouse_axis(uint32_t target)
+{
+  switch(target)
+  {
+    case USAGE_MOUSE_X:     return 0;
+    case USAGE_MOUSE_Y:     return 1;
+    case USAGE_MOUSE_WHEEL: return 2;
+    case USAGE_MOUSE_PAN:   return 3;
+  }
+  return -1;
+}
+
+// One move of scaling/1000 unit (tap, macro step).
+static void mouse_move_once(int8_t axis, int32_t scaling)
+{
+  mouse_acc[axis] += scaling;
+}
+
+// Continuous move while a mapping is active, for the time of this run.
+static void mouse_move_continuous(int8_t axis, int32_t scaling)
+{
+  int32_t v = scaling * (int32_t) run_dt_ms;
+  if(axis >= 2) v /= WHEEL_MS_PER_STEP;
+  mouse_acc[axis] += v;
+}
+
+// As hid-remapper, a mapping whose value (scaling, rounded toward 0)
+// is 0 does nothing; for the mouse axes the scaling is a speed, and any
+// non-zero one moves.
+static bool mapping_off(const mapping_config11_t* m)
+{
+  if(mouse_axis(m->target_usage) >= 0) return m->scaling == 0;
+  return m->scaling / 1000 == 0;
+}
+
+static void add_pulse(uint32_t target, int32_t scaling)
 {
   if(is_macro_target(target)) { trigger_macro(target); return; }
+  int8_t axis = mouse_axis(target);
+  if(axis >= 0) { mouse_move_once(axis, scaling); return; }
   uint8_t layer;
   if(is_layer_target(target, &layer)) return;   // a one-frame layer is meaningless
   if(npulses >= MAX_PULSES) return;
@@ -290,7 +344,7 @@ static void fire_taps(const latched_t* items, uint8_t n)
     const latched_t* l = &items[t];
     if(l->kind != KIND_TAP) continue;
     if(l->sticky) sticky_toggle(l->mapping);
-    else          add_pulse(l->target);
+    else          add_pulse(l->target, snapshot[l->mapping].scaling);
   }
 }
 
@@ -356,7 +410,7 @@ static void press_key(uint16_t code, uint32_t now)
     // layer (hid-remapper does this for layers).
     bool applies = (mask & layer_state_mask) || (sticky && sticky_get(i));
     if(!applies) continue;
-    if(!layer_target && m->scaling / 1000 == 0) continue;   // value 0, as hid-remapper
+    if(!layer_target && mapping_off(m)) continue;
 
     if(sticky && kind == KIND_PLAIN)
     {
@@ -520,15 +574,41 @@ static bool led_target_bits(uint32_t target, uint32_t* bits, uint8_t* jog_bits)
   return true;
 }
 
-static void apply_target(engine_output_t* out, uint32_t target)
+static void add_consumer(uint16_t* keys, uint16_t usage)
+{
+  for(uint8_t t = 0; t < CONSUMER_MAX_KEYS; t++)
+  {
+    if(keys[t] == usage) return;
+    if(keys[t] == 0) { keys[t] = usage; return; }
+  }
+}
+
+// Adds a target to the output. scaling: of the mapping, for the mouse
+// axes (continuous move); 0 for a macro step (moves done once, see
+// engine_run()).
+static void apply_target(engine_output_t* out, uint32_t target, int32_t scaling)
 {
   uint32_t page = target & USAGE_PAGE_MASK;
   uint16_t id = target & 0xFFFF;
 
+  int8_t axis = mouse_axis(target);
+  if(axis >= 0)
+  {
+    if(scaling) mouse_move_continuous(axis, scaling);
+    return;
+  }
   if(page == USAGE_PAGE_KEYBOARD)
   {
     if(id >= 0xE0 && id <= 0xE7)   out->kbd_mod |= (1 << (id - 0xE0));
     else if(id > 0 && id <= 0xFF)  add_key(out->kbd_keys, (uint8_t) id);
+  }
+  else if(page == USAGE_PAGE_BUTTON)
+  {
+    if(id >= 1 && id <= MOUSE_BUTTON_COUNT) out->mouse_buttons |= (1 << (id - 1));
+  }
+  else if(page == USAGE_PAGE_CONSUMER)
+  {
+    if(id) add_consumer(out->consumer, id);
   }
   else if(page == USAGE_PAGE_SE_KEY)
   {
@@ -551,6 +631,10 @@ void engine_run(uint32_t now, engine_output_t* out)
 {
   reload_config();
 
+  run_dt_ms = now - last_run_ms;
+  if(run_dt_ms > MAX_RUN_DT_MS) run_dt_ms = MAX_RUN_DT_MS;
+  last_run_ms = now;
+
   expire_waiting(now);
   if(input_changed)
   {
@@ -568,7 +652,7 @@ void engine_run(uint32_t now, engine_output_t* out)
     const held_key_t* k = &held[h];
     for(uint8_t t = 0; t < k->n; t++)
     {
-      if(latched_active(k, &k->items[t])) apply_target(out, k->items[t].target);
+      if(latched_active(k, &k->items[t])) apply_target(out, k->items[t].target, snapshot[k->items[t].mapping].scaling);
     }
     if(k->passthrough) add_se_key(out->se_keys, k->code);
   }
@@ -577,13 +661,13 @@ void engine_run(uint32_t now, engine_output_t* out)
   // hid-remapper).
   for(uint16_t i = 0; sticky_count && i < snapshot_count; i++)
   {
-    if(sticky_get(i)) apply_target(out, snapshot[i].target_usage);
+    if(sticky_get(i)) apply_target(out, snapshot[i].target_usage, snapshot[i].scaling);
   }
 
   // Taps
   for(uint8_t p = 0; p < npulses; p++)
   {
-    apply_target(out, pulses[p].target);
+    apply_target(out, pulses[p].target, 0);
     pulses[p].shown = true;
   }
 
@@ -596,11 +680,18 @@ void engine_run(uint32_t now, engine_output_t* out)
     macro_pos = 0;
     macro_frames_left = macro_entry_duration;
     macro_playing = true;
+    macro_step_moved = false;
   }
   if(macro_playing)
   {
     const config_macro_t* m = &macro_snapshot[macro_current];
-    for(uint8_t t = macro_pos; t < m->len && m->items[t] != 0; t++) apply_target(out, m->items[t]);
+    for(uint8_t t = macro_pos; t < m->len && m->items[t] != 0; t++)
+    {
+      int8_t axis = mouse_axis(m->items[t]);
+      if(axis >= 0 && !macro_step_moved) mouse_move_once(axis, 1000);
+      apply_target(out, m->items[t], 0);
+    }
+    macro_step_moved = true;
     macro_shown = true;
   }
 
@@ -614,8 +705,8 @@ void engine_run(uint32_t now, engine_output_t* out)
     if(!(m->layer_mask & layer_state_mask)) continue;
     uint8_t layer;
     if(is_layer_target(m->target_usage, &layer)) continue;   // no layer loops
-    if(m->scaling / 1000 == 0) continue;
-    apply_target(out, m->target_usage);
+    if(mapping_off(m)) continue;
+    apply_target(out, m->target_usage, m->scaling);
   }
 
   // LED overlay: an LED with a mapping that applies on the active
@@ -632,6 +723,24 @@ void engine_run(uint32_t now, engine_output_t* out)
   }
   out->led_mask |= out->led_value;
   out->jog_led_mask |= out->jog_led_value;
+
+  // Whole units of the movement left, within the report's range. What
+  // is left is bounded, so a report that cannot be sent (no host) does
+  // not pile up a long movement.
+  for(uint8_t a = 0; a < ENGINE_MOUSE_AXES; a++)
+  {
+    if(mouse_acc[a] > MAX_MOUSE_ACC)  mouse_acc[a] = MAX_MOUSE_ACC;
+    if(mouse_acc[a] < -MAX_MOUSE_ACC) mouse_acc[a] = -MAX_MOUSE_ACC;
+    int32_t v = mouse_acc[a] / 1000;
+    if(v > 127)  v = 127;
+    if(v < -127) v = -127;
+    out->mouse_move[a] = (int8_t) v;
+  }
+}
+
+void engine_mouse_sent(const int8_t move[ENGINE_MOUSE_AXES])
+{
+  for(uint8_t a = 0; a < ENGINE_MOUSE_AXES; a++) mouse_acc[a] -= (int32_t) move[a] * 1000;
 }
 
 static void macro_next_frame(void)
@@ -648,6 +757,7 @@ static void macro_next_frame(void)
   {
     macro_pos = pos + 1;
     macro_frames_left = macro_entry_duration;
+    macro_step_moved = false;
   }
   else
   {

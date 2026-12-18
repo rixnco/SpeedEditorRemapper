@@ -50,14 +50,22 @@
 //   - LEDs 0xFF05_xxxx: led_mask holds the LEDs with a mapping that
 //     applies on the active layers (or turned on by a sticky mapping),
 //     led_value those of them that are on. See led_overlay.h.
+//   - mouse buttons and consumer (media) keys work like keyboard keys.
+//   - mouse axes (X, Y, wheel, AC Pan) are relative: while a mapping to
+//     one is active it moves continuously, by scaling/1000 pixel per ms
+//     for X / Y (as hid-remapper) and scaling/1000 wheel step per 50 ms
+//     for the wheels; a tap moves once by scaling/1000, a macro step by
+//     1. Fractions are kept from one report to the next.
 //
 // Not handled yet: the jog.
 //--------------------------------------------------------
 
 #include <stdint.h>
+#include "remap_usages.h"
 
 #define ENGINE_MAX_KEYS              6     // keys per report (SE and keyboard)
 #define ENGINE_MAX_TARGETS_PER_KEY   8
+#define ENGINE_MOUSE_AXES            4     // X, Y, wheel, pan
 
 typedef struct {
   uint8_t  kbd_mod;                    // keyboard modifiers (bit n = 0xE0+n)
@@ -68,6 +76,9 @@ typedef struct {
   uint32_t led_value;                  // ... and on (subset of led_mask)
   uint8_t  jog_led_mask;               // same for the LEDs of report 4
   uint8_t  jog_led_value;
+  uint8_t  mouse_buttons;              // bit n = button n+1
+  int8_t   mouse_move[ENGINE_MOUSE_AXES];   // X, Y, wheel, pan to send
+  uint16_t consumer[CONSUMER_MAX_KEYS];     // consumer usages, 0 = none
 } engine_output_t;
 
 void engine_init(void);
@@ -85,5 +96,10 @@ void engine_run(uint32_t now, engine_output_t* out);
 // the host: true when every report that changed was sent (or nothing
 // changed), false when one is still waiting for a busy endpoint.
 void engine_delivered(bool delivered);
+
+// The movement of out->mouse_move has been sent: removes it from what
+// is left to send. Not called while the mouse report waits, so the
+// movement adds up meanwhile.
+void engine_mouse_sent(const int8_t move[ENGINE_MOUSE_AXES]);
 
 #endif

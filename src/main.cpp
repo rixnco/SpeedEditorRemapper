@@ -93,11 +93,14 @@ DavinciResolve_USBD_Vendor usb_vendor;
 // HID report descriptor of the keyboard interface:
 //   - keyboard, report ID 1 (boot protocol capable: the report is then
 //     sent without ID, see kbd_send_report());
+//   - mouse (ID 2) and consumer control (ID 3), see config_hid_desc.h;
 //   - config (feature, ID 100) and monitor (input, ID 101) vendor
 //     collections, see config_hid_desc.h.
 uint8_t const desc_kbd_report[] =
 {
   TUD_HID_REPORT_DESC_KEYBOARD( HID_REPORT_ID(REPORT_ID_KEYBOARD) ),
+  TUD_HID_REPORT_DESC_MOUSE( HID_REPORT_ID(REPORT_ID_MOUSE) ),
+  TUD_HID_REPORT_DESC_CONSUMER_2KEYS(),
   TUD_HID_REPORT_DESC_CONFIG_MONITOR()
 };
 
@@ -220,11 +223,15 @@ typedef struct __attribute__((__packed__)) {
 // Sends a keyboard report with report ID 1, or without ID when the
 // host selected the boot protocol (BIOS, UEFI...), where the report
 // descriptor is ignored and the 8-byte boot report is expected.
+static bool kbd_boot_protocol(void)
+{
+  return (kbd_hid_instance != Adafruit_USBD_HID::INVALID_INSTANCE) &&
+         (tud_hid_n_get_protocol(kbd_hid_instance) == HID_PROTOCOL_BOOT);
+}
+
 static bool kbd_send_report(const hid_kbd_report_t* report)
 {
-  bool boot = (kbd_hid_instance != Adafruit_USBD_HID::INVALID_INSTANCE) &&
-              (tud_hid_n_get_protocol(kbd_hid_instance) == HID_PROTOCOL_BOOT);
-  return usb_kbd.sendReport(boot ? 0 : REPORT_ID_KEYBOARD, report, sizeof(hid_kbd_report_t));
+  return usb_kbd.sendReport(kbd_boot_protocol() ? 0 : REPORT_ID_KEYBOARD, report, sizeof(hid_kbd_report_t));
 }
 
 #define MAX_REPORT_PAYLOAD 32
@@ -692,6 +699,8 @@ void loop()
 // and retried on the next tick when the endpoint was busy.
 static uint16_t          sent_se_keys[ENGINE_MAX_KEYS] = {0};
 static hid_kbd_report_t  sent_kbd_report = {0};
+static uint8_t           sent_mouse_buttons = 0;
+static uint16_t          sent_consumer[CONSUMER_MAX_KEYS] = {0};
 static uint32_t          last_engine_run_ms = 0;
 // micros() at the key notification whose effect has not reached USB
 // yet (0: none), for the latency stats.
@@ -812,6 +821,46 @@ static bool send_engine_outputs(const engine_output_t* out)
     }
   }
   if(memcmp(&kbd_report, &sent_kbd_report, sizeof(kbd_report))!=0) delivered = false;
+
+  // Mouse and consumer reports, on the keyboard interface. In boot
+  // protocol only the keyboard report exists: they are dropped.
+  bool boot = kbd_boot_protocol();
+  bool moving = out->mouse_move[0] || out->mouse_move[1] || out->mouse_move[2] || out->mouse_move[3];
+  if(boot)
+  {
+    sent_mouse_buttons = out->mouse_buttons;
+    if(moving) engine_mouse_sent(out->mouse_move);
+    memcpy(sent_consumer, out->consumer, sizeof(sent_consumer));
+  }
+  if((out->mouse_buttons != sent_mouse_buttons || moving) && usb_kbd.ready())
+  {
+    hid_mouse_report_t m;
+    m.buttons = out->mouse_buttons;
+    m.x = out->mouse_move[0];
+    m.y = out->mouse_move[1];
+    m.wheel = out->mouse_move[2];
+    m.pan = out->mouse_move[3];
+    if(usb_kbd.sendReport(REPORT_ID_MOUSE, &m, sizeof(m)))
+    {
+      if(m.buttons != sent_mouse_buttons) key_report_sent();
+      sent_mouse_buttons = m.buttons;
+      engine_mouse_sent(out->mouse_move);
+      comm_led_blink();
+    }
+  }
+  if(out->mouse_buttons != sent_mouse_buttons) delivered = false;
+
+  if(memcmp(out->consumer, sent_consumer, sizeof(sent_consumer))!=0 && usb_kbd.ready())
+  {
+    if(usb_kbd.sendReport(REPORT_ID_CONSUMER, out->consumer, sizeof(sent_consumer)))
+    {
+      memcpy(sent_consumer, out->consumer, sizeof(sent_consumer));
+      key_report_sent();
+      comm_led_blink();
+      DBG_PRINTF("[USB] CONSUMER: %04X %04X\n", sent_consumer[0], sent_consumer[1]);
+    }
+  }
+  if(memcmp(out->consumer, sent_consumer, sizeof(sent_consumer))!=0) delivered = false;
   return delivered;
 }
 

@@ -29,7 +29,17 @@ static const uint8_t SE_KEY_CODES[] = {
 };
 #define SE_KEY_CODE_COUNT (sizeof(SE_KEY_CODES)/sizeof(SE_KEY_CODES[0]))
 
-#define MAX_RLE 24
+// Consumer (media) keys offered as targets: playback, volume, screen
+// brightness; no application launch keys. Increasing order.
+static const uint16_t CONSUMER_USAGES[] = {
+    0x006F, 0x0070,                     // brightness + / -
+    0x00B3, 0x00B4, 0x00B5, 0x00B6,     // fast forward, rewind, next, previous
+    0x00B7, 0x00CD,                     // stop, play/pause
+    0x00E2, 0x00E9, 0x00EA,             // mute, volume + / -
+};
+#define CONSUMER_USAGE_COUNT (sizeof(CONSUMER_USAGES)/sizeof(CONSUMER_USAGES[0]))
+
+#define MAX_RLE 32
 
 typedef struct {
     usage_rle_t items[MAX_RLE];
@@ -78,8 +88,16 @@ void usages_init(void)
     rle_add(&their_usages, USAGE_PAGE_LAYER_STATE | 0, CONFIG_NLAYERS);
 
     // Outputs, in increasing order.
+    rle_add(&our_usages, USAGE_MOUSE_X, 2);                    // X, Y
+    rle_add(&our_usages, USAGE_MOUSE_WHEEL, 1);
     rle_add(&our_usages, USAGE_PAGE_KEYBOARD | 0x04, 0x65 - 0x04 + 1);
     rle_add(&our_usages, USAGE_PAGE_KEYBOARD | 0xE0, 8);
+    rle_add(&our_usages, USAGE_PAGE_BUTTON | 1, MOUSE_BUTTON_COUNT);
+    for(uint8_t t=0; t<CONSUMER_USAGE_COUNT; ++t)
+    {
+        rle_add(&our_usages, USAGE_PAGE_CONSUMER | CONSUMER_USAGES[t], 1);
+    }
+    rle_add(&our_usages, USAGE_MOUSE_PAN, 1);
     rle_add_se_keys(&our_usages);
     rle_add(&our_usages, USAGE_PAGE_SE_LED | 0x0000, SE_LED_REPORT2_BITS);
     rle_add(&our_usages, USAGE_PAGE_SE_LED | 0x0100, SE_LED_JOG_COUNT);
