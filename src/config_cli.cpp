@@ -30,19 +30,27 @@ static void cfg_usage(Print* out)
   out->printf("  cfg show    list the settings, mappings and macros\r\n");
   out->printf("  cfg clear   empty config: no mapping, no macro, default settings\r\n");
   out->printf("              (the saved config is kept)\r\n");
-  out->printf("  cfg add <input>,<output>,<layers>,<scaling>,<flags>\r\n");
-  out->printf("              append a mapping; the 5 fields are required, empty = default\r\n");
-  out->printf("              input, output: hex usages, e.g. 0xFF020033,0x0007041E\r\n");
-  out->printf("              layers: 0..9 separated by |, e.g. 0|2 (default 0)\r\n");
+  out->printf("  cfg set <name>=<value> ...  change settings (the others are kept)\r\n");
+  out->printf("              key_passthrough, jog_passthrough: layers where unmapped keys /\r\n");
+  out->printf("                the jog wheel go to Resolve, 0..9 separated by |, - for none\r\n");
+  out->printf("              tap_hold, double_tap: ms;  macro_step: ms per macro step\r\n");
+  out->printf("              cam_blink, exclusive (sticky layers): on / off\r\n");
+  out->printf("              e.g. cfg set tap_hold=180 double_tap=300 exclusive=off\r\n");
+  out->printf("  cfg add <input> <output> <layers> <scaling> <flags>\r\n");
+  out->printf("              append a mapping; the 5 fields are required (an empty one,\r\n");
+  out->printf("              written with commas: a,b,,, takes its default)\r\n");
+  out->printf("              input, output: hex usages, e.g. 0xFF020033 0x0007041E\r\n");
+  out->printf("              layers: 0..9 separated by |, - for none (default 0)\r\n");
   out->printf("              scaling: decimal, e.g. 0.25 (default 1)\r\n");
   out->printf("              flags: s(ticky) t(ap) d(ouble tap) h(old) separated by |,\r\n");
-  out->printf("                     e.g. t|h (default none)\r\n");
-  out->printf("              e.g. cfg add 0xFF020033,0x0007041E,0,1,t\r\n");
+  out->printf("                     - for none (default none)\r\n");
+  out->printf("              e.g. cfg add 0xFF020033 0x0007041E 0 1 t\r\n");
   out->printf("  cfg rm <index>  remove mapping <index> (# in cfg show)\r\n");
   out->printf("  cfg defaults  reload the built-in config (CAM1..9 -> Alt+1..9 on the base layer)\r\n");
   out->printf("  cfg save    save the config to flash (%s), loaded at boot\r\n", CONFIG_FILE);
   out->printf("  cfg erase   remove the saved config: built-in config at next boot\r\n");
-  out->printf("Changes are used at once and lost at reboot unless saved (cfg save).\r\n");
+  out->printf("Fields are separated by spaces or commas. Changes are used at once\r\n");
+  out->printf("and lost at reboot unless saved (cfg save).\r\n");
 }
 
 // "0|1|3": layer 0 (base) to 9, as cfg add takes them; "-" for none.
@@ -125,6 +133,7 @@ static bool parse_usage(const char* s, uint32_t* usage)
 static bool parse_layers(const char* s, uint16_t* mask)
 {
   if(!*s) { *mask = 1; return true; }              // default: layer 0
+  if(strcmp(s, "-") == 0) { *mask = 0; return true; }
   uint16_t m = 0;
   for(;;)
   {
@@ -139,10 +148,9 @@ static bool parse_layers(const char* s, uint16_t* mask)
   return true;
 }
 
-// Decimal, up to 3 digits after the point: "0.25" -> 250.
-static bool parse_scaling(const char* s, int32_t* scaling)
+// Decimal, up to 3 digits after the point, times 1000: "0.25" -> 250.
+static bool parse_milli(const char* s, int32_t* value)
 {
-  if(!*s) { *scaling = 1000; return true; }
   bool neg = (*s == '-');
   if(*s == '-' || *s == '+') ++s;
   int64_t v = 0;
@@ -159,13 +167,53 @@ static bool parse_scaling(const char* s, int32_t* scaling)
   if(!digits) return false;
   for(int t = (decimals < 0 ? 0 : decimals); t < 3; ++t) v *= 10;
   if(v > 2147483647LL) return false;
-  *scaling = (int32_t)(neg ? -v : v);
+  *value = (int32_t)(neg ? -v : v);
   return true;
+}
+
+static bool parse_scaling(const char* s, int32_t* scaling)
+{
+  if(!*s) { *scaling = 1000; return true; }
+  return parse_milli(s, scaling);
+}
+
+// The words of a command, from argv[first], split into fields: spaces
+// and commas both separate fields; consecutive commas (or a comma at
+// the end) make empty fields. Returns the number of fields, or -1 if
+// the line is too long or has more than max fields.
+static int split_fields(int argc, char* argv[], int first, char* line, size_t size,
+                        char* field[], int max)
+{
+  size_t len = 0;
+  for(int a=first; a<argc; ++a)
+  {
+    size_t l = strlen(argv[a]);
+    bool sep = len && line[len-1] != ',' && argv[a][0] != ',';
+    if(len + l + 1 >= size) return -1;
+    if(sep) line[len++] = ',';
+    memcpy(line + len, argv[a], l);
+    len += l;
+  }
+  line[len] = 0;
+  int n = 0;
+  if(!len) return 0;
+  char* p = line;
+  for(;;)
+  {
+    if(n == max) return -1;
+    field[n++] = p;
+    char* comma = strchr(p, ',');
+    if(!comma) break;
+    *comma = 0;
+    p = comma + 1;
+  }
+  return n;
 }
 
 static bool parse_flags(const char* s, uint8_t* flags)
 {
   uint8_t f = 0;
+  if(strcmp(s, "-") == 0) s = "";
   while(*s)
   {
     uint8_t bit = 0;
@@ -182,48 +230,119 @@ static bool parse_flags(const char* s, uint8_t* flags)
 
 static int cfg_add(int argc, char* argv[], Print* out)
 {
-  // The fields may be split by spaces: join the words.
   char line[96];
-  size_t len = 0;
-  for(int a=2; a<argc; ++a)
-  {
-    size_t l = strlen(argv[a]);
-    if(len + l >= sizeof(line)) { out->printf("Line too long\r\n"); return 1; }
-    memcpy(line + len, argv[a], l);
-    len += l;
-  }
-  line[len] = 0;
-
   char* field[5];
-  int nfields = 0;
-  char* p = line;
-  for(;;)
+  if(split_fields(argc, argv, 2, line, sizeof(line), field, 5) != 5)
   {
-    if(nfields == 5) { nfields++; break; }
-    field[nfields++] = p;
-    char* comma = strchr(p, ',');
-    if(!comma) break;
-    *comma = 0;
-    p = comma + 1;
-  }
-  if(nfields != 5)
-  {
-    out->printf("Expected 5 fields: <input>,<output>,<layers>,<scaling>,<flags> (cfg help)\r\n");
+    out->printf("Expected 5 fields: <input> <output> <layers> <scaling> <flags> (cfg help)\r\n");
     return 1;
   }
 
   mapping_config11_t m;
   if(!parse_usage(field[0], &m.source_usage)) { out->printf("Invalid input '%s' (hex usage)\r\n", field[0]); return 1; }
   if(!parse_usage(field[1], &m.target_usage)) { out->printf("Invalid output '%s' (hex usage)\r\n", field[1]); return 1; }
-  if(!parse_layers(field[2], &m.layer_mask)) { out->printf("Invalid layers '%s' (0..9 separated by |)\r\n", field[2]); return 1; }
+  if(!parse_layers(field[2], &m.layer_mask)) { out->printf("Invalid layers '%s' (0..9 separated by |, - for none)\r\n", field[2]); return 1; }
   if(!parse_scaling(field[3], &m.scaling))   { out->printf("Invalid scaling '%s' (decimal, 3 decimals max)\r\n", field[3]); return 1; }
-  if(!parse_flags(field[4], &m.flags))       { out->printf("Invalid flags '%s' (s, t, d, h separated by |)\r\n", field[4]); return 1; }
+  if(!parse_flags(field[4], &m.flags))       { out->printf("Invalid flags '%s' (s, t, d, h separated by |, - for none)\r\n", field[4]); return 1; }
   if(!config_add_mapping(&m))
   {
     out->printf("Mapping table full (%u)\r\n", CONFIG_MAX_MAPPINGS);
     return 1;
   }
   out->printf("Added mapping %u\r\n", config_mapping_count() - 1);
+  return 0;
+}
+
+// Time in ms (3 decimals max) to us, within [min_ms, max_ms].
+static bool parse_ms(const char* s, uint32_t min_ms, uint32_t max_ms, uint32_t* us)
+{
+  int32_t v;
+  if(!parse_milli(s, &v) || v < (int32_t)(min_ms * 1000) || v > (int32_t)(max_ms * 1000)) return false;
+  *us = (uint32_t) v;
+  return true;
+}
+
+static bool parse_on_off(const char* s, uint8_t* flags, uint8_t flag)
+{
+  if(strcmp(s, "on") == 0)  { *flags |= flag;  return true; }
+  if(strcmp(s, "off") == 0) { *flags &= ~flag; return true; }
+  return false;
+}
+
+static void print_settings(Print* out, const config_settings_t* s);
+
+static int cfg_set(int argc, char* argv[], Print* out)
+{
+  char line[160];
+  char* field[8];
+  int n = split_fields(argc, argv, 2, line, sizeof(line), field, 8);
+  if(n <= 0)
+  {
+    out->printf("Usage: cfg set <name>=<value> ... (cfg help)\r\n");
+    return 1;
+  }
+  // All or nothing: the settings are changed in a copy, applied at the end.
+  config_settings_t s;
+  config_get_settings(&s);
+  for(int t=0; t<n; ++t)
+  {
+    char* name = field[t];
+    char* value = strchr(name, '=');
+    if(!value) { out->printf("Expected <name>=<value>, got '%s'\r\n", name); return 1; }
+    *value++ = 0;
+    bool ok;
+    const char* hint;
+    if(strcmp(name, "key_passthrough") == 0)
+    {
+      ok = *value && parse_layers(value, &s.unmapped_passthrough_layer_mask);
+      hint = "0..9 separated by |, - for none";
+    }
+    else if(strcmp(name, "jog_passthrough") == 0)
+    {
+      ok = *value && parse_layers(value, &s.unmapped_jog_passthrough_layer_mask);
+      hint = "0..9 separated by |, - for none";
+    }
+    else if(strcmp(name, "tap_hold") == 0)
+    {
+      ok = parse_ms(value, 1, 10000, &s.tap_hold_threshold);
+      hint = "ms, 1..10000";
+    }
+    else if(strcmp(name, "double_tap") == 0)
+    {
+      ok = parse_ms(value, 1, 10000, &s.double_tap_window);
+      hint = "ms, 1..10000";
+    }
+    else if(strcmp(name, "macro_step") == 0)
+    {
+      char* end;
+      unsigned long ms = strtoul(value, &end, 10);
+      ok = *value && !*end && ms >= 1 && ms <= 256;
+      if(ok) s.macro_entry_duration = (uint8_t)(ms - 1);
+      hint = "ms, 1..256";
+    }
+    else if(strcmp(name, "cam_blink") == 0)
+    {
+      ok = parse_on_off(value, &s.flags, CONFIG_FLAG_CAM_LED_BLINK);
+      hint = "on or off";
+    }
+    else if(strcmp(name, "exclusive") == 0)
+    {
+      ok = parse_on_off(value, &s.flags, CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS);
+      hint = "on or off";
+    }
+    else
+    {
+      out->printf("Unknown setting '%s' (cfg help)\r\n", name);
+      return 1;
+    }
+    if(!ok)
+    {
+      out->printf("Invalid %s '%s' (%s)\r\n", name, value, hint);
+      return 1;
+    }
+  }
+  config_set_settings(&s);
+  print_settings(out, &s);
   return 0;
 }
 
@@ -245,6 +364,24 @@ static int cfg_rm(int argc, char* argv[], Print* out)
   return 0;
 }
 
+// The settings as cfg set takes them.
+static void print_settings(Print* out, const config_settings_t* s)
+{
+  char layers[2*CONFIG_NLAYERS+4];
+  char tap_hold[16], double_tap[16];
+  layers_to_text(s->unmapped_passthrough_layer_mask, layers, sizeof(layers));
+  out->printf("  key_passthrough=%s\r\n", layers);
+  layers_to_text(s->unmapped_jog_passthrough_layer_mask, layers, sizeof(layers));
+  out->printf("  jog_passthrough=%s\r\n", layers);
+  scaling_to_text((int32_t) s->tap_hold_threshold, tap_hold, sizeof(tap_hold));       // us -> ms
+  scaling_to_text((int32_t) s->double_tap_window, double_tap, sizeof(double_tap));
+  out->printf("  tap_hold=%s double_tap=%s macro_step=%u\r\n",
+              tap_hold, double_tap, s->macro_entry_duration + 1);
+  out->printf("  cam_blink=%s exclusive=%s\r\n",
+              (s->flags & CONFIG_FLAG_CAM_LED_BLINK) ? "on" : "off",
+              (s->flags & CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS) ? "on" : "off");
+}
+
 static int cfg_show(Print* out)
 {
   uint16_t count = config_mapping_count();
@@ -253,18 +390,7 @@ static int cfg_show(Print* out)
   out->printf("Config version %d, %u/%u mappings, %s\r\n",
               CONFIG_VERSION, count, CONFIG_MAX_MAPPINGS,
               config_suspended() ? "SUSPENDED" : "active");
-  char passthrough[2*CONFIG_NLAYERS+4];
-  char jog_passthrough[2*CONFIG_NLAYERS+4];
-  layers_to_text(s.unmapped_passthrough_layer_mask, passthrough, sizeof(passthrough));
-  layers_to_text(s.unmapped_jog_passthrough_layer_mask, jog_passthrough, sizeof(jog_passthrough));
-  out->printf("  passthrough layers %s, jog %s, tap/hold %lu us, double tap %lu us, macro step +%u ms, flags 0x%02X%s%s\r\n",
-              passthrough, jog_passthrough,
-              (unsigned long) s.tap_hold_threshold,
-              (unsigned long) s.double_tap_window,
-              s.macro_entry_duration,
-              s.flags,
-              (s.flags & CONFIG_FLAG_CAM_LED_BLINK) ? " (CAM LED blink)" : "",
-              (s.flags & CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS) ? " (exclusive sticky layers)" : "");
+  print_settings(out, &s);
   if(count) out->printf("  #    input       output      layers                scaling  flags\r\n");
   for(uint16_t t=0; t<count; ++t)
   {
@@ -384,6 +510,10 @@ static int cmd_cfg(int argc, char* argv[], Print* out)
   {
     return cfg_add(argc, argv, out);
   }
+  if(strcmp(argv[1], "set")==0)
+  {
+    return cfg_set(argc, argv, out);
+  }
   if(strcmp(argv[1], "rm")==0)
   {
     return cfg_rm(argc, argv, out);
@@ -413,5 +543,5 @@ static int cmd_cfg(int argc, char* argv[], Print* out)
 
 void config_cli_register(CliCommands& commands)
 {
-  commands.add("cfg", "Remapping config: cfg <hex packet> | show | clear | add | rm | defaults | save | erase", cmd_cfg);
+  commands.add("cfg", "Remapping config: cfg <hex packet> | show | clear | set | add | rm | defaults | save | erase", cmd_cfg);
 }

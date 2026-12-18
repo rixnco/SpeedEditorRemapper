@@ -98,17 +98,20 @@ commands edit the remapping config:
 | Command | Action |
 |---|---|
 | `cfg show` | settings, mappings (numbered) and macros |
+| `cfg set <name>=<value> ...` | change settings (the others are kept): `key_passthrough` / `jog_passthrough` (layers where unmapped keys / the jog wheel go to Resolve), `tap_hold` and `double_tap` (ms), `macro_step` (ms per macro step), `cam_blink` and `exclusive` (sticky layers): `on` / `off`. All or nothing: an invalid value changes nothing. |
 | `cfg clear` | empty config: no mapping, no macro, default settings (the saved config is kept) |
-| `cfg add <input>,<output>,<layers>,<scaling>,<flags>` | append a mapping. The 5 fields are required, an empty one takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
+| `cfg add <input> <output> <layers> <scaling> <flags>` | append a mapping. The 5 fields are required; an empty one (written with commas: `a,b,,,`) takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
 | `cfg rm <index>` | remove a mapping (index from `cfg show`) |
 | `cfg defaults` | built-in config |
 | `cfg save` / `cfg erase` | save the config to flash / remove the saved config |
 | `cfg <hex>` | send a raw config protocol packet |
 
-For example `cfg add 0xFF020033,0x0007041E,0,1,t` sends Alt+1 on a tap of
-CAM1. `cfg show` prints layers and flags the same way (`0|2`, `t|h`).
-Changes are used at once, and lost at reboot unless saved with
-`cfg save`.
+Fields are separated by spaces or commas, `-` stands for no layer / no
+flag. For example `cfg add 0xFF020033 0x0007041E 0 1 t` sends Alt+1 on a
+tap of CAM1, and `cfg set tap_hold=180 exclusive=off` changes two
+settings. `cfg show` prints settings, layers and flags the same way
+(`key_passthrough=0|2`, `t|h`), so its lines can be typed back. Changes
+are used at once, and lost at reboot unless saved with `cfg save`.
 
 ## Repository layout
 
