@@ -85,8 +85,7 @@ def read_config(device):
             scaling,
             layer_mask,
             mapping_flags,
-            hub_ports,
-        ) = struct.unpack_from("<LLlHBB", data)
+        ) = struct.unpack_from("<LLlHB", data)
         layers = mask_to_layer_list(layer_mask)
         options = [
             name
@@ -116,8 +115,6 @@ def read_config(device):
                 "hold": (mapping_flags & HOLD_FLAG) != 0,
                 "double_tap": (mapping_flags & DOUBLE_TAP_FLAG) != 0,
                 "scaling": scaling,
-                "source_port": hub_ports & 0x0F,
-                "target_port": (hub_ports >> 4) & 0x0F,
             }
         )
 

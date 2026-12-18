@@ -74,20 +74,16 @@ def build_packets(config):
         flags |= TAP_FLAG if mapping.get("tap", False) else 0
         flags |= HOLD_FLAG if mapping.get("hold", False) else 0
         flags |= DOUBLE_TAP_FLAG if mapping.get("double_tap", False) else 0
-        hub_ports = ((mapping.get("target_port", 0) & 0x0F) << 4) | (
-            mapping.get("source_port", 0) & 0x0F
-        )
         packets.append(
             make_packet(
                 ADD_MAPPING,
                 struct.pack(
-                    "<LLlHBB",
+                    "<LLlHB",
                     target_usage,
                     source_usage,
                     mapping.get("scaling", DEFAULT_SCALING),
                     mapping_layer_mask(mapping),
                     flags,
-                    hub_ports,
                 ),
             )
         )

@@ -26,7 +26,7 @@
 #
 # Differences: the device is found by its config collection (usage page
 # 0xFF00, usage 0x30) whatever its VID/PID, our CONFIG_VERSION and command
-# subset, and a serial transport that sends the same packets through the
+# subset, mappings without hub ports (15 bytes), and a serial transport that sends the same packets through the
 # firmware's "cfg <hex>" CLI command.
 
 import binascii

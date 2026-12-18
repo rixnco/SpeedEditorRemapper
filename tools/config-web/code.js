@@ -4,7 +4,7 @@
 // Copyright (c) 2023 Jacek Fedorynski, MIT License (see LICENSE).
 //
 // Differences: the device is found by its config collection (usage page
-// 0xFF00, usage 0x30), CONFIG_VERSION 2, only the commands the firmware
+// 0xFF00, usage 0x30), mappings without hub ports, only the commands the firmware
 // implements (no expressions, quirks, monitor, Bluetooth pairing,
 // firmware flashing or descriptor selection), Speed Editor usages, the
 // CAM LED blink flag (bit 7), and JSON files compatible with
@@ -225,8 +225,8 @@ async function load_from_device() {
 
         for (let i = 0; i < h.mapping_count; i++) {
             await send_feature_command(GET_MAPPING, [[UINT32, i]]);
-            const [target_usage, source_usage, scaling, layer_mask, mapping_flags, hub_ports] =
-                await read_config_feature([UINT32, UINT32, INT32, UINT16, UINT8, UINT8]);
+            const [target_usage, source_usage, scaling, layer_mask, mapping_flags] =
+                await read_config_feature([UINT32, UINT32, INT32, UINT16, UINT8]);
             new_config['mappings'].push({
                 'source_usage': '0x' + source_usage.toString(16).padStart(8, '0'),
                 'target_usage': '0x' + target_usage.toString(16).padStart(8, '0'),
@@ -236,8 +236,6 @@ async function load_from_device() {
                 'hold': (mapping_flags & HOLD_FLAG) != 0,
                 'double_tap': (mapping_flags & DOUBLE_TAP_FLAG) != 0,
                 'scaling': scaling,
-                'source_port': hub_ports & 0x0F,
-                'target_port': (hub_ports >> 4) & 0x0F,
             });
         }
 
@@ -329,7 +327,6 @@ async function save_to_device() {
                     | (mapping['tap'] ? TAP_FLAG : 0)
                     | (mapping['hold'] ? HOLD_FLAG : 0)
                     | (mapping['double_tap'] ? DOUBLE_TAP_FLAG : 0)],
-                [UINT8, ((mapping['target_port'] & 0x0F) << 4) | (mapping['source_port'] & 0x0F)],
             ]);
         }
 
@@ -600,8 +597,6 @@ function normalize_config_names(json) {
         'hold': !!m['hold'],
         'double_tap': !!m['double_tap'],
         'scaling': m['scaling'] ?? DEFAULT_SCALING,
-        'source_port': m['source_port'] ?? 0,
-        'target_port': m['target_port'] ?? 0,
     }));
 
     const macros = json['macros'] ?? [];
@@ -1052,8 +1047,6 @@ function add_empty_mapping(source_usage = '0x00000000') {
         'hold': false,
         'double_tap': false,
         'scaling': DEFAULT_SCALING,
-        'source_port': 0,
-        'target_port': 0,
     };
     config['mappings'].push(new_mapping);
     add_mapping(new_mapping);

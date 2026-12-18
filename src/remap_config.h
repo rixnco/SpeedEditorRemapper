@@ -135,14 +135,14 @@ struct __attribute__((packed)) get_indexed_t {
     uint32_t requested_index;
 };
 
-// One mapping, as sent by ADD_MAPPING and returned by GET_MAPPING.
+// One mapping, as sent by ADD_MAPPING and returned by GET_MAPPING
+// (hid-remapper's mapping_config11_t without its hub_ports byte).
 struct __attribute__((packed)) mapping_config11_t {
     uint32_t target_usage;
     uint32_t source_usage;
     int32_t scaling;  // * 1000
     uint16_t layer_mask;  // bit 0 = base layer, bit n = layer n (1..9)
     uint8_t flags;
-    uint8_t hub_ports;
 };
 
 // mapping_config11_t.flags, as in hid-remapper's config tool.
@@ -202,7 +202,7 @@ static_assert(sizeof(get_config_t) <= sizeof(get_feature_t::data), "get_config_t
 static_assert(sizeof(set_config_t) <= sizeof(set_feature_t::data), "set_config_t too big");
 static_assert(sizeof(append_to_macro_t) <= sizeof(set_feature_t::data), "append_to_macro_t too big");
 static_assert(sizeof(get_macro_response_t) <= sizeof(get_feature_t::data), "get_macro_response_t too big");
-static_assert(sizeof(mapping_config11_t) == 16, "mapping_config11_t must be 16 bytes");
+static_assert(sizeof(mapping_config11_t) == 15, "mapping_config11_t must be 15 bytes");
 static_assert(sizeof(usages_list_t) <= sizeof(get_feature_t::data), "usages_list_t too big");
 
 // Default values, as in hid-remapper's config tool (common.py).

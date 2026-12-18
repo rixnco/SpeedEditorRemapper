@@ -6,8 +6,7 @@
 //                      unmapped_passthrough_layer_mask, mapping_count,
 //                      tap_hold_threshold, macro_entry_duration)
 //                      + macro_count + double_tap_window
-//                      + unmapped_jog_passthrough_layer_mask (version 2;
-//                      a version 1 file, without it, is still read)
+//                      + unmapped_jog_passthrough_layer_mask
 //   mapping_config11_t[mapping_count]
 //   macro_count times:  uint8 started, uint8 len, uint32 items[len]
 //   uint32 crc32       of everything before it
@@ -32,19 +31,7 @@ using namespace Adafruit_LittleFS_Namespace;
 // Any other file (wrong magic, version, size or CRC, e.g. one written by
 // an earlier development build) is rejected: built-in config.
 #define PERSIST_MAGIC   0x43524553u     // "SERC"
-#define PERSIST_VERSION 2
-
-struct __attribute__((packed)) persist_header_v1_t {
-    uint32_t magic;
-    uint8_t  version;
-    uint8_t  flags;
-    uint16_t unmapped_passthrough_layer_mask;
-    uint16_t mapping_count;
-    uint32_t tap_hold_threshold;
-    uint8_t  macro_entry_duration;
-    uint8_t  macro_count;
-    uint32_t double_tap_window;
-};
+#define PERSIST_VERSION 1
 
 struct __attribute__((packed)) persist_header_t {
     uint32_t magic;
@@ -157,7 +144,7 @@ static bool load_file(const char* path)
     }
     uint32_t size = f.size();
     uint32_t got = 0;
-    if(size >= sizeof(persist_header_v1_t) + sizeof(uint32_t) && size <= sizeof(buffer))
+    if(size >= sizeof(persist_header_t) + sizeof(uint32_t) && size <= sizeof(buffer))
     {
         got = f.read(buffer, size);
     }
@@ -177,18 +164,10 @@ static bool load_file(const char* path)
     }
     size -= sizeof(crc);
 
-    // Version 1: the same header without its last field.
     persist_header_t h;
     uint32_t pos = 0;
-    get(&pos, size, &h, sizeof(persist_header_v1_t));
-    h.unmapped_jog_passthrough_layer_mask = DEFAULT_UNMAPPED_JOG_PASSTHROUGH;
-    if(h.version == PERSIST_VERSION && !get(&pos, size, &h.unmapped_jog_passthrough_layer_mask,
-                                            sizeof(h.unmapped_jog_passthrough_layer_mask)))
-    {
-        DBG_PRINTF("[CFG] %s: truncated\n", path);
-        return false;
-    }
-    if(h.magic != PERSIST_MAGIC || (h.version != PERSIST_VERSION && h.version != 1) ||
+    get(&pos, size, &h, sizeof(h));
+    if(h.magic != PERSIST_MAGIC || h.version != PERSIST_VERSION ||
        h.mapping_count > CONFIG_MAX_MAPPINGS || h.macro_count > CONFIG_NMACROS)
     {
         DBG_PRINTF("[CFG] %s: version %u / %u mappings / %u macros not supported\n",

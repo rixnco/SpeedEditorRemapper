@@ -82,7 +82,7 @@ static int cfg_show(Print* out)
               s.flags,
               (s.flags & CONFIG_FLAG_CAM_LED_BLINK) ? " (CAM LED blink)" : "",
               (s.flags & CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS) ? " (exclusive sticky layers)" : "");
-  if(count) out->printf("  #    source      target      layers                 scaling  flags            hub_ports\r\n");
+  if(count) out->printf("  #    source      target      layers                 scaling  flags\r\n");
   for(uint16_t t=0; t<count; ++t)
   {
     mapping_config11_t m;
@@ -91,14 +91,13 @@ static int cfg_show(Print* out)
     char flags[48];
     layers_to_text(m.layer_mask, layers, sizeof(layers));
     flags_to_text(m.flags, flags, sizeof(flags));
-    out->printf("  %-4u 0x%08lX  0x%08lX  %-22s %7ld  %-16s 0x%02X\r\n",
+    out->printf("  %-4u 0x%08lX  0x%08lX  %-22s %7ld  %s\r\n",
                 t,
                 (unsigned long) m.source_usage,
                 (unsigned long) m.target_usage,
                 layers,
                 (long) m.scaling,
-                flags,
-                m.hub_ports);
+                flags);
   }
 
   // Macros: steps in brackets, usages in hex.

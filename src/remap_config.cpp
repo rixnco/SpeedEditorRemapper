@@ -221,7 +221,6 @@ void config_load_defaults(void)
         m.scaling = 1000;
         m.layer_mask = 0x0001;                            // base layer
         m.flags = 0;
-        m.hub_ports = 0;
         m.target_usage = USAGE_KEYBOARD_MOD_LALT | (USAGE_KEYBOARD_1 + n);   // Alt+'1'..'9'
         add_mapping(&m);
     }
