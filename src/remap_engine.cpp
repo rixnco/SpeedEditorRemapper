@@ -89,6 +89,28 @@ static uint16_t sticky_count = 0;
 static bool has_layer_state_sources = false;   // "Layer n active" inputs
 static bool has_led_targets = false;
 
+static bool has_jog_sources = false;
+
+// Jog: movement received since the last run (jog units), last absolute
+// position, and the Jog + / Jog - mappings that give presses.
+static int32_t  jog_delta = 0;
+static bool     jog_abs_valid = false;
+static uint8_t  jog_abs_mode = 0;
+static int32_t  jog_abs_last = 0;
+
+#define MAX_JOG_KEYS     8
+#define MAX_JOG_PENDING  16     // presses waiting, at most
+enum { JOG_KEY_IDLE, JOG_KEY_PRESSED, JOG_KEY_RELEASED };
+typedef struct {
+  uint16_t mapping;
+  int32_t  milli;             // 1/1000 press not given yet
+  uint8_t  pending;           // presses to give
+  uint8_t  state;
+  bool     shown;             // pressed in the last output
+} jog_key_t;
+static jog_key_t jog_keys[MAX_JOG_KEYS];
+static uint8_t   njog_keys = 0;
+
 static uint16_t layer_state_mask = 1;    // active layers (bit 0 = base)
 static bool     exclusive_sticky_layers = false;   // CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS
 
@@ -124,6 +146,7 @@ static uint32_t run_dt_ms = 0;
 
 
 static bool is_layer_target(uint32_t usage, uint8_t* layer);
+static bool is_mouse_axis_target(uint32_t usage);
 
 static bool sticky_get(uint16_t m)  { return sticky_on[m >> 3] & (1 << (m & 7)); }
 static void sticky_flip(uint16_t m)
@@ -163,6 +186,9 @@ void engine_init(void)
   snapshot_valid = false;
   memset(mouse_acc, 0, sizeof(mouse_acc));
   last_run_ms = 0;
+  jog_delta = 0;
+  jog_abs_valid = false;
+  njog_keys = 0;
 }
 
 void engine_set_keys(const uint16_t keys[ENGINE_MAX_KEYS])
@@ -200,10 +226,30 @@ static void reload_config(void)
   sticky_clear();
   has_layer_state_sources = false;
   has_led_targets = false;
+  has_jog_sources = false;
+  njog_keys = 0;
+  jog_delta = 0;
   for(uint16_t i = 0; i < snapshot_count; i++)
   {
-    if((snapshot[i].source_usage & USAGE_PAGE_MASK) == USAGE_PAGE_LAYER_STATE) has_layer_state_sources = true;
-    if((snapshot[i].target_usage & USAGE_PAGE_MASK) == USAGE_PAGE_SE_LED)      has_led_targets = true;
+    uint32_t source = snapshot[i].source_usage;
+    uint32_t target = snapshot[i].target_usage;
+    if((source & USAGE_PAGE_MASK) == USAGE_PAGE_LAYER_STATE) has_layer_state_sources = true;
+    if((target & USAGE_PAGE_MASK) == USAGE_PAGE_SE_LED)      has_led_targets = true;
+    if((source & USAGE_PAGE_MASK) == USAGE_PAGE_JOG)         has_jog_sources = true;
+    // Jog + / Jog - to a key-like target: presses, counted here.
+    if((source == USAGE_JOG_PLUS || source == USAGE_JOG_MINUS) && !is_mouse_axis_target(target))
+    {
+      if(njog_keys < MAX_JOG_KEYS)
+      {
+        jog_key_t* j = &jog_keys[njog_keys++];
+        memset(j, 0, sizeof(*j));
+        j->mapping = i;
+      }
+      else
+      {
+        DBG_PRINTF("[MAP] more than %d Jog +/- key mappings, #%u ignored\n", MAX_JOG_KEYS, i);
+      }
+    }
   }
   snapshot_valid = true;
   DBG_PRINTF("[MAP] Config loaded: %u mappings, passthrough 0x%03X, tap/hold %lu ms, double tap %lu ms\n",
@@ -277,6 +323,11 @@ static int8_t mouse_axis(uint32_t target)
   return -1;
 }
 
+static bool is_mouse_axis_target(uint32_t usage)
+{
+  return mouse_axis(usage) >= 0;
+}
+
 // One move of scaling/1000 unit (tap, macro step).
 static void mouse_move_once(int8_t axis, int32_t scaling)
 {
@@ -297,6 +348,7 @@ static void mouse_move_continuous(int8_t axis, int32_t scaling)
 static bool mapping_off(const mapping_config11_t* m)
 {
   if(mouse_axis(m->target_usage) >= 0) return m->scaling == 0;
+  if((m->source_usage & USAGE_PAGE_MASK) == USAGE_PAGE_JOG) return m->scaling == 0;   // presses per step
   return m->scaling / 1000 == 0;
 }
 
@@ -627,6 +679,81 @@ static void apply_target(engine_output_t* out, uint32_t target, int32_t scaling)
   // Layers: compute_layers(); macros: trigger_macro().
 }
 
+// Does this jog mapping apply on the active layers?
+static bool jog_mapping_applies(const mapping_config11_t* m)
+{
+  if((m->source_usage & USAGE_PAGE_MASK) != USAGE_PAGE_JOG) return false;
+  if(!(effective_layer_mask(m) & layer_state_mask)) return false;
+  return !mapping_off(m);
+}
+
+bool engine_jog(uint8_t mode, int32_t value)
+{
+  int32_t delta;
+  if(mode == 0 || mode == 2)
+  {
+    delta = value;
+    jog_abs_valid = false;
+  }
+  else
+  {
+    delta = (jog_abs_valid && jog_abs_mode == mode) ? value - jog_abs_last : 0;
+    jog_abs_valid = true;
+    jog_abs_mode = mode;
+    jog_abs_last = value;
+  }
+  if(!snapshot_valid || !has_jog_sources) return true;
+  bool mapped = false;
+  for(uint16_t i = 0; !mapped && i < snapshot_count; i++) mapped = jog_mapping_applies(&snapshot[i]);
+  if(!mapped) return true;
+  jog_delta += delta;
+  return false;
+}
+
+// Applies the jog movement received since the last run.
+static void process_jog(int32_t delta)
+{
+  for(uint16_t i = 0; i < snapshot_count; i++)
+  {
+    const mapping_config11_t* m = &snapshot[i];
+    if(!jog_mapping_applies(m)) continue;
+    int32_t units = delta;
+    if(m->source_usage == USAGE_JOG_PLUS)  units = delta > 0 ? delta : 0;
+    if(m->source_usage == USAGE_JOG_MINUS) units = delta < 0 ? delta : 0;
+    if(units == 0) continue;
+
+    // In 1/1000 unit of the target.
+    int32_t v = (int32_t) (((int64_t) units * m->scaling) / ENGINE_JOG_UNITS_PER_STEP);
+    int8_t axis = mouse_axis(m->target_usage);
+    if(axis >= 0)
+    {
+      mouse_move_once(axis, v);
+      continue;
+    }
+    if(m->source_usage == USAGE_JOG) continue;   // Jog: mouse axes only
+
+    // Jog + / Jog -: presses.
+    for(uint8_t j = 0; j < njog_keys; j++)
+    {
+      jog_key_t* k = &jog_keys[j];
+      if(k->mapping != i) continue;
+      k->milli += v < 0 ? -v : v;
+      int32_t presses = k->milli / 1000;
+      k->milli -= presses * 1000;
+      uint8_t layer;
+      if(is_layer_target(m->target_usage, &layer)) break;   // a one-frame layer is meaningless
+      if(is_macro_target(m->target_usage))
+      {
+        for(int32_t p = 0; p < presses && p < MAX_JOG_PENDING; p++) trigger_macro(m->target_usage);
+        break;
+      }
+      int32_t pending = k->pending + presses;
+      k->pending = (uint8_t) (pending > MAX_JOG_PENDING ? MAX_JOG_PENDING : pending);
+      break;
+    }
+  }
+}
+
 void engine_run(uint32_t now, engine_output_t* out)
 {
   reload_config();
@@ -646,6 +773,29 @@ void engine_run(uint32_t now, engine_output_t* out)
 
   memset(out, 0, sizeof(*out));
   out->layer_mask = layer_state_mask;
+
+  if(jog_delta)
+  {
+    process_jog(jog_delta);
+    jog_delta = 0;
+  }
+  // Jog + / Jog - presses: one at a time, each released (one report
+  // without it) before the next.
+  for(uint8_t j = 0; j < njog_keys; j++)
+  {
+    jog_key_t* k = &jog_keys[j];
+    if(k->state == JOG_KEY_IDLE && k->pending)
+    {
+      k->pending--;
+      k->state = JOG_KEY_PRESSED;
+      k->shown = false;
+    }
+    if(k->state == JOG_KEY_PRESSED)
+    {
+      apply_target(out, snapshot[k->mapping].target_usage, 0);
+      k->shown = true;
+    }
+  }
 
   for(uint8_t h = 0; h < nheld; h++)
   {
@@ -769,6 +919,12 @@ void engine_delivered(bool delivered)
 {
   if(!delivered) return;
   macro_next_frame();
+  for(uint8_t j = 0; j < njog_keys; j++)
+  {
+    jog_key_t* k = &jog_keys[j];
+    if(k->state == JOG_KEY_PRESSED && k->shown) k->state = JOG_KEY_RELEASED;
+    else if(k->state == JOG_KEY_RELEASED)       k->state = JOG_KEY_IDLE;
+  }
   // The taps have been seen by the host: release them.
   uint8_t kept = 0;
   for(uint8_t p = 0; p < npulses; p++)

@@ -83,8 +83,9 @@ void usages_init(void)
     memset(&our_usages, 0, sizeof(our_usages));
     memset(&their_usages, 0, sizeof(their_usages));
 
-    // Inputs: Speed Editor keys, "layer n active".
+    // Inputs: Speed Editor keys, jog wheel, "layer n active".
     rle_add_se_keys(&their_usages);
+    rle_add(&their_usages, USAGE_JOG, 3);
     rle_add(&their_usages, USAGE_PAGE_LAYER_STATE | 0, CONFIG_NLAYERS);
 
     // Outputs, in increasing order.

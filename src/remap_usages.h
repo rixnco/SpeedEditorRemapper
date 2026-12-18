@@ -15,6 +15,9 @@
 //   0x000C_0238  AC Pan (horizontal mouse wheel)             target
 //   0xFF02_00kk  Speed Editor key, kk = code (sed_key.h)    source and target
 //                (as a target: the key is sent to Resolve)
+//   0xFF03_0001  jog wheel movement                          source
+//   0xFF03_0002/3  jog wheel turned clockwise / counter-     source
+//                clockwise, one press per step
 //   0xFF05_00bb  Speed Editor LED, bb = bit of report 2     target
 //   0xFF05_0100..0102  JOG / SHTL / SCRL LEDs (report 4)    target
 //   0xFFF1_000n  layer n (1..9)                             target
@@ -30,6 +33,7 @@
 #define USAGE_PAGE_BUTTON       0x00090000u
 #define USAGE_PAGE_CONSUMER     0x000C0000u
 #define USAGE_PAGE_SE_KEY       0xFF020000u
+#define USAGE_PAGE_JOG          0xFF030000u
 #define USAGE_PAGE_SE_LED       0xFF050000u
 #define USAGE_PAGE_LAYER        0xFFF10000u
 #define USAGE_PAGE_MACRO        0xFFF20000u
@@ -42,6 +46,9 @@
 #define USAGE_MOUSE_Y             0x00010031u
 #define USAGE_MOUSE_WHEEL         0x00010038u
 #define USAGE_MOUSE_PAN           0x000C0238u     // AC Pan
+#define USAGE_JOG                 0xFF030001u
+#define USAGE_JOG_PLUS            0xFF030002u
+#define USAGE_JOG_MINUS           0xFF030003u
 
 #define MOUSE_BUTTON_COUNT      5       // 0x0009_0001..0005
 #define CONSUMER_MAX_KEYS       2       // consumer keys pressed at once

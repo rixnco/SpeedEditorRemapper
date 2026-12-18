@@ -56,8 +56,15 @@
 //     for X / Y (as hid-remapper) and scaling/1000 wheel step per 50 ms
 //     for the wheels; a tap moves once by scaling/1000, a macro step by
 //     1. Fractions are kept from one report to the next.
-//
-// Not handled yet: the jog.
+//   - jog wheel (engine_jog()): its movement is counted in steps of
+//     ENGINE_JOG_UNITS_PER_STEP jog units. Source 0xFF03_0001 (Jog) moves
+//     a mouse axis by steps * scaling/1000; 0xFF03_0002 / 0003 (Jog + /
+//     Jog -) only count the clockwise / counter-clockwise movement: to a
+//     mouse axis they move it like Jog, to any other target they give
+//     one brief press (press, then release) per step * scaling/1000
+//     (macros: started once per press). Jog with another target than an
+//     axis does nothing. When a jog mapping applies on the active layers,
+//     the jog report is not sent to Resolve.
 //--------------------------------------------------------
 
 #include <stdint.h>
@@ -66,6 +73,9 @@
 #define ENGINE_MAX_KEYS              6     // keys per report (SE and keyboard)
 #define ENGINE_MAX_TARGETS_PER_KEY   8
 #define ENGINE_MOUSE_AXES            4     // X, Y, wheel, pan
+// Jog units per step. The absolute jog modes report about 8192 units
+// per turn, so a step is about 1/32 of a turn.
+#define ENGINE_JOG_UNITS_PER_STEP    256
 
 typedef struct {
   uint8_t  kbd_mod;                    // keyboard modifiers (bit n = 0xE0+n)
@@ -86,6 +96,12 @@ void engine_init(void);
 // New state of the Speed Editor keys (payload of input report 4:
 // 6 little-endian 16-bit key codes, 0 = none).
 void engine_set_keys(const uint16_t keys[ENGINE_MAX_KEYS]);
+
+// Jog report (input report 3: mode, signed value). Relative modes (0,
+// 2) give a movement, absolute ones (1, 3) a position whose change is
+// the movement. Returns true when the report is to be sent to Resolve
+// as is: no jog mapping applies on the active layers.
+bool engine_jog(uint8_t mode, int32_t value);
 
 // Evaluates the mappings and fills the outputs. Call after
 // engine_set_keys() and every millisecond (timed features).

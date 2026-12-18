@@ -875,7 +875,8 @@ void task_running(void)
   // a short press is never hidden by the release that follows). Other
   // reports (jog: ID 3, battery: ID 7) are forwarded as is; while one
   // waits for the endpoint the next ones wait in the queue, except jog
-  // reports that can be merged into it.
+  // reports that can be merged into it. A jog report goes to the engine
+  // instead when a jog mapping applies (engine_jog()).
   while(xQueuePeek(msg_queue, &report, 0) == pdTRUE)
   {
     if(report.id==4 && report.type==1 && report.len!=0)
@@ -888,6 +889,17 @@ void task_running(void)
       pending_key_us = report.received_us ? report.received_us : 1;
       run = true;
       break;
+    }
+    if(report.id==JOG_REPORT_ID && report.type==1 && report.len>=5)
+    {
+      int32_t value;
+      memcpy(&value, report.payload + 1, sizeof(value));
+      if(!engine_jog(report.payload[0], value))
+      {
+        xQueueReceive(msg_queue, &report, 0);   // used by the mappings
+        run = true;
+        continue;
+      }
     }
     if(fwd_merge(&report))
     {
