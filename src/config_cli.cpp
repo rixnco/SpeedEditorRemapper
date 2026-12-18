@@ -71,9 +71,11 @@ static int cfg_show(Print* out)
               CONFIG_VERSION, count, CONFIG_MAX_MAPPINGS,
               config_suspended() ? "SUSPENDED" : "active");
   char passthrough[2*CONFIG_NLAYERS+4];
+  char jog_passthrough[2*CONFIG_NLAYERS+4];
   layers_to_text(s.unmapped_passthrough_layer_mask, passthrough, sizeof(passthrough));
-  out->printf("  passthrough layers %s, tap/hold %lu us, double tap %lu us, macro step +%u ms, flags 0x%02X%s%s\r\n",
-              passthrough,
+  layers_to_text(s.unmapped_jog_passthrough_layer_mask, jog_passthrough, sizeof(jog_passthrough));
+  out->printf("  passthrough layers %s, jog %s, tap/hold %lu us, double tap %lu us, macro step +%u ms, flags 0x%02X%s%s\r\n",
+              passthrough, jog_passthrough,
               (unsigned long) s.tap_hold_threshold,
               (unsigned long) s.double_tap_window,
               s.macro_entry_duration,

@@ -50,6 +50,7 @@ boot).
   keyboard; remembered by the browser, taken from an imported JSON's
   `kbd_layout` and written to the export; the device config doesn't
   change, usages are key positions), layers on which unmapped keys are sent to Resolve,
+  layers on which the jog wheel, when not mapped, is sent to Resolve,
   tap-hold threshold, double tap window, macro step duration, CAM LED blink on layer change
   (config flag bit 7), exclusive sticky layers (config flag bit 3: one
   sticky layer at a time, see the config tool's README).

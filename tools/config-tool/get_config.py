@@ -50,11 +50,10 @@ def read_config(device):
         their_usage_count,
         interval_override,
         tap_hold_threshold,
-        _reserved,
-        our_descriptor_number,
+        unmapped_jog_passthrough_layer_mask,
         macro_entry_duration,
         quirk_count,
-    ) = struct.unpack_from("<BBHLHLLBLBBBH", data)
+    ) = struct.unpack_from("<BBHLHLLBLHBH", data)
 
     if version != CONFIG_VERSION:
         raise Exception(
@@ -67,13 +66,13 @@ def read_config(device):
         "version": version,
         "kbd_layout": usage_names.layout,
         "unmapped_passthrough_layers": mask_to_layer_list(unmapped_passthrough_layer_mask),
+        "unmapped_jog_passthrough_layers": mask_to_layer_list(unmapped_jog_passthrough_layer_mask),
         "tap_hold_threshold": tap_hold_threshold,
         "double_tap_window": double_tap_window,
         "macro_entry_duration": macro_entry_duration + 1,
         "cam_led_blink": bool(flags & CAM_LED_BLINK_FLAG),
         "exclusive_sticky_layers": bool(flags & EXCLUSIVE_STICKY_LAYERS_FLAG),
         "interval_override": interval_override,
-        "our_descriptor_number": our_descriptor_number,
         "mappings": [],
         "macros": [],
     }

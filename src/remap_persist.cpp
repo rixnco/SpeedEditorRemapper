@@ -6,6 +6,8 @@
 //                      unmapped_passthrough_layer_mask, mapping_count,
 //                      tap_hold_threshold, macro_entry_duration)
 //                      + macro_count + double_tap_window
+//                      + unmapped_jog_passthrough_layer_mask (version 2;
+//                      a version 1 file, without it, is still read)
 //   mapping_config11_t[mapping_count]
 //   macro_count times:  uint8 started, uint8 len, uint32 items[len]
 //   uint32 crc32       of everything before it
@@ -30,7 +32,19 @@ using namespace Adafruit_LittleFS_Namespace;
 // Any other file (wrong magic, version, size or CRC, e.g. one written by
 // an earlier development build) is rejected: built-in config.
 #define PERSIST_MAGIC   0x43524553u     // "SERC"
-#define PERSIST_VERSION 1
+#define PERSIST_VERSION 2
+
+struct __attribute__((packed)) persist_header_v1_t {
+    uint32_t magic;
+    uint8_t  version;
+    uint8_t  flags;
+    uint16_t unmapped_passthrough_layer_mask;
+    uint16_t mapping_count;
+    uint32_t tap_hold_threshold;
+    uint8_t  macro_entry_duration;
+    uint8_t  macro_count;
+    uint32_t double_tap_window;
+};
 
 struct __attribute__((packed)) persist_header_t {
     uint32_t magic;
@@ -42,6 +56,7 @@ struct __attribute__((packed)) persist_header_t {
     uint8_t  macro_entry_duration;
     uint8_t  macro_count;
     uint32_t double_tap_window;
+    uint16_t unmapped_jog_passthrough_layer_mask;
 };
 
 #define PERSIST_MAX_SIZE (sizeof(persist_header_t) \
@@ -87,6 +102,7 @@ PersistConfigReturnCode config_persist(void)
     h.macro_entry_duration = s.macro_entry_duration;
     h.macro_count = CONFIG_NMACROS;
     h.double_tap_window = s.double_tap_window;
+    h.unmapped_jog_passthrough_layer_mask = s.unmapped_jog_passthrough_layer_mask;
 
     memcpy(buffer, &h, sizeof(h));
     uint32_t pos = sizeof(h) + count * sizeof(mapping_config11_t);
@@ -141,7 +157,7 @@ static bool load_file(const char* path)
     }
     uint32_t size = f.size();
     uint32_t got = 0;
-    if(size >= sizeof(persist_header_t) + sizeof(uint32_t) && size <= sizeof(buffer))
+    if(size >= sizeof(persist_header_v1_t) + sizeof(uint32_t) && size <= sizeof(buffer))
     {
         got = f.read(buffer, size);
     }
@@ -161,10 +177,19 @@ static bool load_file(const char* path)
     }
     size -= sizeof(crc);
 
+    // Version 1: the same header without its last field.
     persist_header_t h;
     uint32_t pos = 0;
-    get(&pos, size, &h, sizeof(h));
-    if(h.magic != PERSIST_MAGIC || h.version != PERSIST_VERSION || h.mapping_count > CONFIG_MAX_MAPPINGS || h.macro_count > CONFIG_NMACROS)
+    get(&pos, size, &h, sizeof(persist_header_v1_t));
+    h.unmapped_jog_passthrough_layer_mask = DEFAULT_UNMAPPED_JOG_PASSTHROUGH;
+    if(h.version == PERSIST_VERSION && !get(&pos, size, &h.unmapped_jog_passthrough_layer_mask,
+                                            sizeof(h.unmapped_jog_passthrough_layer_mask)))
+    {
+        DBG_PRINTF("[CFG] %s: truncated\n", path);
+        return false;
+    }
+    if(h.magic != PERSIST_MAGIC || (h.version != PERSIST_VERSION && h.version != 1) ||
+       h.mapping_count > CONFIG_MAX_MAPPINGS || h.macro_count > CONFIG_NMACROS)
     {
         DBG_PRINTF("[CFG] %s: version %u / %u mappings / %u macros not supported\n",
                    path, h.version, h.mapping_count, h.macro_count);
@@ -197,6 +222,7 @@ static bool load_file(const char* path)
     s.tap_hold_threshold = h.tap_hold_threshold;
     s.macro_entry_duration = h.macro_entry_duration;
     s.double_tap_window = h.double_tap_window;
+    s.unmapped_jog_passthrough_layer_mask = h.unmapped_jog_passthrough_layer_mask;
     config_replace(&s, (const mapping_config11_t*) (buffer + mappings_pos), h.mapping_count, nullptr);
     pos = macros_pos;
     for(uint8_t n = 0; n < h.macro_count; n++)

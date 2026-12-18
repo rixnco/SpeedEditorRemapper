@@ -103,7 +103,9 @@ struct __attribute__((packed)) get_feature_t {
 // Our layer masks are 16 bits (base layer + layers 1..9), where
 // hid-remapper has 8 bits. Otherwise the same layouts, except that
 // hid-remapper's partial_scroll_timeout (no scrolling here) carries
-// our double_tap_window.
+// our double_tap_window, and its gpio_debounce_time_ms and
+// our_descriptor_number bytes (unused here) our
+// unmapped_jog_passthrough_layer_mask.
 struct __attribute__((packed)) get_config_t {
     uint8_t version;
     uint8_t flags;
@@ -114,8 +116,7 @@ struct __attribute__((packed)) get_config_t {
     uint32_t their_usage_count;
     uint8_t interval_override;
     uint32_t tap_hold_threshold;
-    uint8_t reserved;                   // hid-remapper's layout: unused
-    uint8_t our_descriptor_number;
+    uint16_t unmapped_jog_passthrough_layer_mask;
     uint8_t macro_entry_duration;
     uint16_t quirk_count;
 };
@@ -126,8 +127,7 @@ struct __attribute__((packed)) set_config_t {
     uint32_t double_tap_window;
     uint8_t interval_override;
     uint32_t tap_hold_threshold;
-    uint8_t reserved;                   // hid-remapper's layout: unused
-    uint8_t our_descriptor_number;
+    uint16_t unmapped_jog_passthrough_layer_mask;
     uint8_t macro_entry_duration;
 };
 
@@ -210,6 +210,7 @@ static_assert(sizeof(usages_list_t) <= sizeof(get_feature_t::data), "usages_list
 #define DEFAULT_TAP_HOLD_THRESHOLD      200000    // us
 #define DEFAULT_MACRO_ENTRY_DURATION    1
 #define DEFAULT_UNMAPPED_PASSTHROUGH    CONFIG_ALL_LAYERS
+#define DEFAULT_UNMAPPED_JOG_PASSTHROUGH CONFIG_ALL_LAYERS
 
 
 // State of one configuration channel: the command whose answer
@@ -264,13 +265,14 @@ bool config_get_macro(uint8_t index, config_macro_t* macro);
 // reloads its copy when it differs (and the config is not suspended).
 uint32_t config_generation(void);
 
-// Layers on which a key with no mapping on that layer is sent to Resolve.
+// Layers on which a key with no mapping on that layer is sent to Resolve
+// (unmapped_jog_passthrough_layer_mask: the same for the jog wheel).
 uint16_t config_unmapped_passthrough_layer_mask(void);
 
 // Global settings, written by SET_CONFIG (set_config_t) and returned by
 // GET_CONFIG. Only flags, unmapped_passthrough_layer_mask,
-// double_tap_window, tap_hold_threshold and macro_entry_duration are
-// used; the other
+// unmapped_jog_passthrough_layer_mask, double_tap_window,
+// tap_hold_threshold and macro_entry_duration are used; the other
 // fields are kept so that a config read back is the one written.
 //
 // flags: bits 4..6 are hid-remapper's and are only stored.
@@ -290,8 +292,7 @@ typedef struct {
     uint32_t double_tap_window;          // us, between the taps of a double tap
     uint8_t  interval_override;          // unused
     uint32_t tap_hold_threshold;         // us
-    uint8_t  reserved;                   // unused
-    uint8_t  our_descriptor_number;      // unused
+    uint16_t unmapped_jog_passthrough_layer_mask;
     uint8_t  macro_entry_duration;       // extra 1 ms frames per macro step
 } config_settings_t;
 

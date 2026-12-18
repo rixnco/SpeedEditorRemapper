@@ -51,6 +51,7 @@ The JSON comes from a file or from standard input.
 {
     "version": 1,
     "unmapped_passthrough_layers": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "unmapped_jog_passthrough_layers": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     "tap_hold_threshold": 200000,
     "double_tap_window": 250000,
     "macro_entry_duration": 2,
@@ -76,6 +77,9 @@ The JSON comes from a file or from standard input.
 - `version`: 1. A file with another version is refused.
 - `unmapped_passthrough_layers`: layers on which the keys without a
   mapping are sent to Resolve unchanged.
+- `unmapped_jog_passthrough_layers` (default: every layer): the same for
+  the jog wheel. When a jog mapping applies on the active layers, the
+  wheel is never sent to Resolve.
 - `tap_hold_threshold`: in microseconds.
 - `double_tap_window`: in microseconds (default 250000): how long after
   a tap the second press of a double tap may come.
@@ -113,9 +117,8 @@ The JSON comes from a file or from standard input.
 - Macros: macro n is the n-th list. Each macro is a list of steps, each
   step a list of usages pressed together.
 
-Other hid-remapper fields (`interval_override`,
-`our_descriptor_number`, `scaling`, ports) are
-accepted and stored, but unused. Expressions and quirks aren't supported.
+Other hid-remapper fields (`interval_override`, ports) are
+accepted and stored, but unused; `our_descriptor_number` is ignored. Expressions and quirks aren't supported.
 
 ### Usage names
 

@@ -31,8 +31,7 @@ static volatile config_settings_t settings = {
     DEFAULT_DOUBLE_TAP_WINDOW,
     0,                                  // interval_override
     DEFAULT_TAP_HOLD_THRESHOLD,
-    0,                                  // reserved
-    0,                                  // our_descriptor_number
+    DEFAULT_UNMAPPED_JOG_PASSTHROUGH,
     DEFAULT_MACRO_ENTRY_DURATION,
 };
 
@@ -203,8 +202,7 @@ void config_default_settings(config_settings_t* s)
     s->double_tap_window = DEFAULT_DOUBLE_TAP_WINDOW;
     s->interval_override = 0;
     s->tap_hold_threshold = DEFAULT_TAP_HOLD_THRESHOLD;
-    s->reserved = 0;
-    s->our_descriptor_number = 0;
+    s->unmapped_jog_passthrough_layer_mask = DEFAULT_UNMAPPED_JOG_PASSTHROUGH;
     s->macro_entry_duration = DEFAULT_MACRO_ENTRY_DURATION;
 }
 
@@ -284,8 +282,7 @@ static void fill_get_config(get_config_t* config)
     config->their_usage_count = usages_their_count();
     config->interval_override = s.interval_override;
     config->tap_hold_threshold = s.tap_hold_threshold;
-    config->reserved = s.reserved;
-    config->our_descriptor_number = s.our_descriptor_number;
+    config->unmapped_jog_passthrough_layer_mask = s.unmapped_jog_passthrough_layer_mask;
     config->macro_entry_duration = s.macro_entry_duration;
     config->quirk_count = 0;
 }
@@ -308,8 +305,7 @@ void config_handle_set(config_channel_t* ch, const uint8_t* buffer, uint16_t buf
             break;
         case ConfigCommand::SET_CONFIG: {
             // Every field is stored and returned by GET_CONFIG; only
-            // flags, unmapped_passthrough_layer_mask, double_tap_window,
-            // tap_hold_threshold and macro_entry_duration are used.
+            // interval_override is not used.
             set_config_t config;
             memcpy(&config, config_buffer->data, sizeof(config));
             config_settings_t s;
@@ -318,8 +314,7 @@ void config_handle_set(config_channel_t* ch, const uint8_t* buffer, uint16_t buf
             s.double_tap_window = config.double_tap_window;
             s.interval_override = config.interval_override;
             s.tap_hold_threshold = config.tap_hold_threshold;
-            s.reserved = config.reserved;
-            s.our_descriptor_number = config.our_descriptor_number;
+            s.unmapped_jog_passthrough_layer_mask = config.unmapped_jog_passthrough_layer_mask;
             s.macro_entry_duration = config.macro_entry_duration;
             config_set_settings(&s);
             break;

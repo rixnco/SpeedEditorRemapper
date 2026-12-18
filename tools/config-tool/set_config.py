@@ -40,6 +40,8 @@ def build_packets(config):
 
     unmapped_passthrough_layer_mask = layer_list_to_mask(
         config.get("unmapped_passthrough_layers", list(range(NLAYERS))))
+    unmapped_jog_passthrough_layer_mask = layer_list_to_mask(
+        config.get("unmapped_jog_passthrough_layers", list(range(NLAYERS))))
     flags = CAM_LED_BLINK_FLAG if config.get("cam_led_blink", False) else 0
     flags |= EXCLUSIVE_STICKY_LAYERS_FLAG if config.get("exclusive_sticky_layers", True) else 0
     macro_entry_duration = config.get("macro_entry_duration", DEFAULT_MACRO_ENTRY_DURATION) - 1
@@ -49,14 +51,13 @@ def build_packets(config):
         make_packet(
             SET_CONFIG,
             struct.pack(
-                "<BHLBLBBB",
+                "<BHLBLHB",
                 flags,
                 unmapped_passthrough_layer_mask,
                 config.get("double_tap_window", DEFAULT_DOUBLE_TAP_WINDOW),
                 config.get("interval_override", 0),
                 config.get("tap_hold_threshold", DEFAULT_TAP_HOLD_THRESHOLD),
-                0,                  # reserved
-                config.get("our_descriptor_number", 0),
+                unmapped_jog_passthrough_layer_mask,
                 macro_entry_duration,
             ),
         )

@@ -64,7 +64,8 @@
 //     one brief press (press, then release) per step * scaling/1000
 //     (macros: started once per press). Jog with another target than an
 //     axis does nothing. When a jog mapping applies on the active layers,
-//     the jog report is not sent to Resolve.
+//     the jog report is not sent to Resolve; otherwise it is if one of
+//     these layers is in unmapped_jog_passthrough_layer_mask.
 //--------------------------------------------------------
 
 #include <stdint.h>
@@ -100,7 +101,8 @@ void engine_set_keys(const uint16_t keys[ENGINE_MAX_KEYS]);
 // Jog report (input report 3: mode, signed value). Relative modes (0,
 // 2) give a movement, absolute ones (1, 3) a position whose change is
 // the movement. Returns true when the report is to be sent to Resolve
-// as is: no jog mapping applies on the active layers.
+// as is: no jog mapping applies on the active layers and one of them is
+// in unmapped_jog_passthrough_layer_mask.
 bool engine_jog(uint8_t mode, int32_t value);
 
 // Evaluates the mappings and fills the outputs. Call after

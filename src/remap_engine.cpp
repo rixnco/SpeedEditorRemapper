@@ -64,6 +64,7 @@ static uint16_t snapshot_count = 0;
 static uint32_t snapshot_generation = 0;
 static bool     snapshot_valid = false;
 static uint16_t passthrough_mask = 0;
+static uint16_t jog_passthrough_mask = 0;
 static uint32_t tap_hold_threshold_ms = DEFAULT_TAP_HOLD_THRESHOLD / 1000;
 static uint32_t double_tap_window_ms = DEFAULT_DOUBLE_TAP_WINDOW / 1000;
 
@@ -206,6 +207,7 @@ static void reload_config(void)
   config_settings_t s;
   config_get_settings(&s);
   passthrough_mask = s.unmapped_passthrough_layer_mask;
+  jog_passthrough_mask = s.unmapped_jog_passthrough_layer_mask;
   exclusive_sticky_layers = (s.flags & CONFIG_FLAG_EXCLUSIVE_STICKY_LAYERS) != 0;
   tap_hold_threshold_ms = s.tap_hold_threshold / 1000;
   double_tap_window_ms = s.double_tap_window / 1000;
@@ -702,10 +704,10 @@ bool engine_jog(uint8_t mode, int32_t value)
     jog_abs_mode = mode;
     jog_abs_last = value;
   }
-  if(!snapshot_valid || !has_jog_sources) return true;
+  if(!snapshot_valid) return true;     // config not loaded yet: as before
   bool mapped = false;
-  for(uint16_t i = 0; !mapped && i < snapshot_count; i++) mapped = jog_mapping_applies(&snapshot[i]);
-  if(!mapped) return true;
+  for(uint16_t i = 0; has_jog_sources && !mapped && i < snapshot_count; i++) mapped = jog_mapping_applies(&snapshot[i]);
+  if(!mapped) return (layer_state_mask & jog_passthrough_mask) != 0;
   jog_delta += delta;
   return false;
 }

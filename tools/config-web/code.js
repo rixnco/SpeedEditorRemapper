@@ -84,6 +84,7 @@ function default_config() {
     return {
         'version': CONFIG_VERSION,
         'unmapped_passthrough_layers': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        'unmapped_jog_passthrough_layers': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         'tap_hold_threshold': DEFAULT_TAP_HOLD_THRESHOLD,
         'double_tap_window': DEFAULT_DOUBLE_TAP_WINDOW,
         'macro_entry_duration': DEFAULT_MACRO_ENTRY_DURATION,
@@ -91,7 +92,6 @@ function default_config() {
         'exclusive_sticky_layers': true,
         // Stored by the firmware, unused.
         'interval_override': 0,
-        'our_descriptor_number': 0,
         'mappings': [],
         'macros': empty_macros(),
     };
@@ -120,7 +120,8 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("cam_led_blink_checkbox").addEventListener("change", cam_led_blink_onchange);
     document.getElementById("exclusive_sticky_layers_checkbox").addEventListener("change", exclusive_sticky_layers_onchange);
     setup_kbd_layout();
-    setup_unmapped_passthrough();
+    setup_unmapped_passthrough('unmapped_passthrough', 'unmapped_passthrough_layers');
+    setup_unmapped_passthrough('unmapped_jog_passthrough', 'unmapped_jog_passthrough_layers');
 
     document.getElementById("input-column-header").addEventListener("click", sort_by(['source_usage', 'target_usage', 'layers']));
     document.getElementById("output-column-header").addEventListener("click", sort_by(['target_usage', 'source_usage', 'layers']));
@@ -184,13 +185,13 @@ async function open_device() {
 
 async function read_device_config_header() {
     await send_feature_command(GET_CONFIG);
-    const [config_version, flags, unmapped_passthrough_layer_mask, double_tap_window, mapping_count, our_usage_count, their_usage_count, interval_override, tap_hold_threshold, _reserved, our_descriptor_number, macro_entry_duration] =
-        await read_config_feature([UINT8, UINT8, UINT16, UINT32, UINT16, UINT32, UINT32, UINT8, UINT32, UINT8, UINT8, UINT8]);
+    const [config_version, flags, unmapped_passthrough_layer_mask, double_tap_window, mapping_count, our_usage_count, their_usage_count, interval_override, tap_hold_threshold, unmapped_jog_passthrough_layer_mask, macro_entry_duration] =
+        await read_config_feature([UINT8, UINT8, UINT16, UINT32, UINT16, UINT32, UINT32, UINT8, UINT32, UINT16, UINT8]);
     check_received_version(config_version);
     return {
         config_version, flags, unmapped_passthrough_layer_mask, double_tap_window, mapping_count,
         our_usage_count, their_usage_count, interval_override, tap_hold_threshold,
-        our_descriptor_number, macro_entry_duration
+        unmapped_jog_passthrough_layer_mask, macro_entry_duration
     };
 }
 
@@ -214,13 +215,13 @@ async function load_from_device() {
 
         new_config['version'] = h.config_version;
         new_config['unmapped_passthrough_layers'] = mask_to_layer_list(h.unmapped_passthrough_layer_mask);
+        new_config['unmapped_jog_passthrough_layers'] = mask_to_layer_list(h.unmapped_jog_passthrough_layer_mask);
         new_config['tap_hold_threshold'] = h.tap_hold_threshold;
         new_config['macro_entry_duration'] = h.macro_entry_duration + 1;
         new_config['cam_led_blink'] = !!(h.flags & CAM_LED_BLINK_FLAG);
         new_config['exclusive_sticky_layers'] = !!(h.flags & EXCLUSIVE_STICKY_LAYERS_FLAG);
         new_config['double_tap_window'] = h.double_tap_window;
         new_config['interval_override'] = h.interval_override;
-        new_config['our_descriptor_number'] = h.our_descriptor_number;
 
         for (let i = 0; i < h.mapping_count; i++) {
             await send_feature_command(GET_MAPPING, [[UINT32, i]]);
@@ -313,8 +314,7 @@ async function save_to_device() {
             [UINT32, config['double_tap_window']],
             [UINT8, config['interval_override']],
             [UINT32, config['tap_hold_threshold']],
-            [UINT8, 0],     // reserved
-            [UINT8, config['our_descriptor_number']],
+            [UINT16, layer_list_to_mask(config['unmapped_jog_passthrough_layers'])],
             [UINT8, config['macro_entry_duration'] - 1],
         ]);
         await send_feature_command(CLEAR_MAPPING);
@@ -447,6 +447,8 @@ function set_config_ui_state() {
     for (let i = 0; i < NLAYERS; i++) {
         document.getElementById('unmapped_passthrough_checkbox' + i).checked =
             config['unmapped_passthrough_layers'].includes(i);
+        document.getElementById('unmapped_jog_passthrough_checkbox' + i).checked =
+            config['unmapped_jog_passthrough_layers'].includes(i);
     }
     document.getElementById('macro_entry_duration_input').value = config['macro_entry_duration'];
     document.getElementById('cam_led_blink_checkbox').checked = config['cam_led_blink'];
@@ -566,14 +568,15 @@ function normalize_config_names(json) {
         throw new Error('Incompatible version (' + version + ', expected ' + CONFIG_VERSION + ').');
     }
     const c = default_config();
-    for (const field of ['unmapped_passthrough_layers', 'tap_hold_threshold', 'double_tap_window', 'macro_entry_duration',
-        'cam_led_blink', 'exclusive_sticky_layers', 'interval_override',
-        'our_descriptor_number']) {
+    for (const field of ['unmapped_passthrough_layers', 'unmapped_jog_passthrough_layers', 'tap_hold_threshold',
+        'double_tap_window', 'macro_entry_duration', 'cam_led_blink', 'exclusive_sticky_layers',
+        'interval_override']) {
         if (field in json) {
             c[field] = json[field];
         }
     }
     c['unmapped_passthrough_layers'] = layer_numbers(c['unmapped_passthrough_layers']);
+    c['unmapped_jog_passthrough_layers'] = layer_numbers(c['unmapped_jog_passthrough_layers']);
     if (c['macro_entry_duration'] < 1 || c['macro_entry_duration'] > 256) {
         throw new Error('macro_entry_duration must be 1..256.');
     }
@@ -1382,16 +1385,18 @@ function setup_usage_modal(source_or_target) {
     }
 }
 
-function setup_unmapped_passthrough() {
-    const container = document.getElementById('unmapped_passthrough_container');
+// Layer checkboxes of a passthrough setting: <prefix>_container holds
+// <prefix>_checkbox0..9, which set config[field].
+function setup_unmapped_passthrough(prefix, field) {
+    const container = document.getElementById(prefix + '_container');
     for (let i = 0; i < NLAYERS; i++) {
         const div = document.createElement('div');
         div.className = 'form-check form-check-inline';
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.id = 'unmapped_passthrough_checkbox' + i;
+        input.id = prefix + '_checkbox' + i;
         input.className = 'form-check-input';
-        input.addEventListener("change", unmapped_passthrough_onchange);
+        input.addEventListener("change", unmapped_passthrough_onchange(prefix, field));
         const label = document.createElement('label');
         label.htmlFor = input.id;
         label.className = 'form-check-label';
@@ -1494,13 +1499,15 @@ function double_tap_window_onchange() {
     config['double_tap_window'] = value;
 }
 
-function unmapped_passthrough_onchange() {
-    config['unmapped_passthrough_layers'] = [];
-    for (let i = 0; i < NLAYERS; i++) {
-        if (document.getElementById("unmapped_passthrough_checkbox" + i).checked) {
-            config['unmapped_passthrough_layers'].push(i);
+function unmapped_passthrough_onchange(prefix, field) {
+    return function () {
+        config[field] = [];
+        for (let i = 0; i < NLAYERS; i++) {
+            if (document.getElementById(prefix + '_checkbox' + i).checked) {
+                config[field].push(i);
+            }
         }
-    }
+    };
 }
 
 function macro_entry_duration_onchange() {
