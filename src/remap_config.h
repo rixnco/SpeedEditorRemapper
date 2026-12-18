@@ -331,7 +331,7 @@ void config_task(void);
 
 // Built-in config, loaded at boot (config_init()) when there is no
 // valid /config.bin: same behaviour as
-// the old hard-coded keymap. CAM1..9 -> Left Alt + 1..9 on the base layer,
+// the old hard-coded keymap. CAM1..9 -> Alt+1..9 (0x0007_041E..) on the base layer,
 // every other key goes to Resolve, on every layer; default settings.
 void config_load_defaults(void);
 #endif

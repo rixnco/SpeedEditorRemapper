@@ -653,8 +653,11 @@ static void apply_target(engine_output_t* out, uint32_t target, int32_t scaling)
   }
   if(page == USAGE_PAGE_KEYBOARD)
   {
-    if(id >= 0xE0 && id <= 0xE7)   out->kbd_mod |= (1 << (id - 0xE0));
-    else if(id > 0 && id <= 0xFF)  add_key(out->kbd_keys, (uint8_t) id);
+    // 0x0007_MMkk: key kk with the modifiers MM.
+    uint8_t key = id & 0xFF;
+    out->kbd_mod |= (uint8_t)(id >> 8);
+    if(key >= 0xE0 && key <= 0xE7) out->kbd_mod |= (1 << (key - 0xE0));
+    else if(key > 0)               add_key(out->kbd_keys, key);
   }
   else if(page == USAGE_PAGE_BUTTON)
   {

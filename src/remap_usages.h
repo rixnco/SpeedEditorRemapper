@@ -9,7 +9,11 @@
 //
 //   0x0001_0030/31  mouse X / Y                            target
 //   0x0001_0038  mouse wheel                                target
-//   0x0007_xxxx  keyboard key, 0x000700E0..E7 = modifiers   target
+//   0x0007_MMkk  keyboard key kk (0x000700E0..E7 = modifiers)  target
+//                with the modifiers MM pressed along (bit n =
+//                0xE0+n: 0 LCtrl, 1 LShift, 2 LAlt, 3 LGUI, 4 RCtrl,
+//                5 RShift, 6 RAlt, 7 RGUI), e.g. 0x0007_041E = Alt+1.
+//                Only MM = 00 is listed in GET_OUR_USAGES.
 //   0x0009_0001..0005  mouse buttons 1..5                   target
 //   0x000C_xxxx  consumer (media) key, see CONSUMER_USAGES  target
 //   0x000C_0238  AC Pan (horizontal mouse wheel)             target
@@ -42,6 +46,7 @@
 #define USAGE_KEYBOARD_LEFT_CTRL  0x000700E0u
 #define USAGE_KEYBOARD_LEFT_ALT   0x000700E2u
 #define USAGE_KEYBOARD_1          0x0007001Eu
+#define USAGE_KEYBOARD_MOD_LALT   0x0400u     // MM of 0x0007_MMkk
 #define USAGE_MOUSE_X             0x00010030u
 #define USAGE_MOUSE_Y             0x00010031u
 #define USAGE_MOUSE_WHEEL         0x00010038u
