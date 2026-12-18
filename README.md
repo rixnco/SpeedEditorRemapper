@@ -101,7 +101,7 @@ commands edit the remapping config:
 | `cfg set <name>=<value> ...` | change settings (the others are kept): `key_passthrough` / `jog_passthrough` (layers where unmapped keys / the jog wheel go to Resolve), `tap_hold` and `double_tap` (ms), `macro_step` (ms per macro step), `cam_blink` and `exclusive` (sticky layers): `on` / `off`. All or nothing: an invalid value changes nothing. |
 | `cfg clear` | empty config: no mapping, no macro, default settings (the saved config is kept) |
 | `cfg map add <input> <output> <layers> <scaling> <flags>` | append a mapping. The 5 fields are required; an empty one (written with commas: `a,b,,,`) takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
-| `cfg map set <index> <input> <output> <layers> <scaling> <flags>` | replace a mapping (index from `cfg show`) |
+| `cfg map set <index> <input> <output> <layers> <scaling> <flags>` | change a mapping (index from `cfg show`); an empty field keeps its value: `cfg map set 3,,,0\|2,,` only changes the layers |
 | `cfg map rm <index>` | remove a mapping; the next ones move up |
 | `cfg macro <n> <step> <step> ...` | set macro `n` (1..32): each step is hex usages pressed together, separated by `\|`; `-` is an empty step (a pause); 32 items max, step separators included. A mapping plays it with the output `0xFFF200nn` (`nn` = `n` in hex). |
 | `cfg macro <n> -` | clear macro `n` |

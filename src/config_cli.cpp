@@ -46,7 +46,8 @@ static void cfg_usage(Print* out)
   out->printf("                     - for none (default none)\r\n");
   out->printf("              e.g. cfg map add 0xFF020033 0x0007041E 0 1 t\r\n");
   out->printf("  cfg map set <index> <input> <output> <layers> <scaling> <flags>\r\n");
-  out->printf("              replace mapping <index> (# in cfg show)\r\n");
+  out->printf("              change mapping <index> (# in cfg show); an empty field keeps\r\n");
+  out->printf("              its value, e.g. cfg map set 3,,,0|2,, only changes the layers\r\n");
   out->printf("  cfg map rm <index>  remove mapping <index>, the next ones move up\r\n");
   out->printf("  cfg macro <n> <step> <step> ...  set macro n (1..%u)\r\n", CONFIG_NMACROS);
   out->printf("              step: hex usages pressed together, separated by |;\r\n");
@@ -236,34 +237,32 @@ static bool parse_flags(const char* s, uint8_t* flags)
   return true;
 }
 
-// The 5 fields of a mapping, from argv[first]: <input> <output> <layers>
-// <scaling> <flags>. Prints the error and returns false if invalid.
-static bool parse_mapping(int argc, char* argv[], int first, mapping_config11_t* m, Print* out)
+// The 5 fields of a mapping: <input> <output> <layers> <scaling> <flags>.
+// An empty field takes its default (keep == false: input and output
+// are then required) or keeps the value already in *m (keep == true).
+// *m is only changed if every field is valid; prints the error and
+// returns false otherwise.
+static bool parse_mapping_fields(char* const field[5], mapping_config11_t* m, bool keep, Print* out)
 {
-  char line[96];
-  char* field[5];
-  if(split_fields(argc, argv, first, line, sizeof(line), field, 5) != 5)
-  {
-    out->printf("Expected 5 fields: <input> <output> <layers> <scaling> <flags> (cfg help)\r\n");
-    return false;
-  }
-  if(!parse_usage(field[0], &m->source_usage)) { out->printf("Invalid input '%s' (hex usage)\r\n", field[0]); return false; }
-  if(!parse_usage(field[1], &m->target_usage)) { out->printf("Invalid output '%s' (hex usage)\r\n", field[1]); return false; }
-  if(!parse_layers(field[2], &m->layer_mask)) { out->printf("Invalid layers '%s' (0..9 separated by |, - for none)\r\n", field[2]); return false; }
-  if(!parse_scaling(field[3], &m->scaling))   { out->printf("Invalid scaling '%s' (decimal, 3 decimals max)\r\n", field[3]); return false; }
-  if(!parse_flags(field[4], &m->flags))       { out->printf("Invalid flags '%s' (s, t, d, h separated by |, - for none)\r\n", field[4]); return false; }
+  mapping_config11_t r = *m;
+  if((*field[0] || !keep) && !parse_usage(field[0], &r.source_usage)) { out->printf("Invalid input '%s' (hex usage)\r\n", field[0]); return false; }
+  if((*field[1] || !keep) && !parse_usage(field[1], &r.target_usage)) { out->printf("Invalid output '%s' (hex usage)\r\n", field[1]); return false; }
+  if((*field[2] || !keep) && !parse_layers(field[2], &r.layer_mask))  { out->printf("Invalid layers '%s' (0..9 separated by |, - for none)\r\n", field[2]); return false; }
+  if((*field[3] || !keep) && !parse_scaling(field[3], &r.scaling))    { out->printf("Invalid scaling '%s' (decimal, 3 decimals max)\r\n", field[3]); return false; }
+  if((*field[4] || !keep) && !parse_flags(field[4], &r.flags))        { out->printf("Invalid flags '%s' (s, t, d, h separated by |, - for none)\r\n", field[4]); return false; }
+  *m = r;
   return true;
 }
 
-// Mapping index in argv[pos]; prints the error and returns false if
-// missing, not a number or out of range.
-static bool parse_index(int argc, char* argv[], int pos, uint16_t* index, Print* out)
+// Mapping index; prints the error and returns false if not a number or
+// out of range.
+static bool parse_index(const char* s, uint16_t* index, Print* out)
 {
   char* end = nullptr;
-  unsigned long n = (argc > pos) ? strtoul(argv[pos], &end, 10) : 0;
-  if(argc <= pos || !argv[pos][0] || *end)
+  unsigned long n = strtoul(s, &end, 10);
+  if(!*s || *end)
   {
-    out->printf("Expected a mapping index (# in cfg show)\r\n");
+    out->printf("Expected a mapping index (# in cfg show), got '%s'\r\n", s);
     return false;
   }
   if(n >= config_mapping_count())
@@ -275,15 +274,22 @@ static bool parse_index(int argc, char* argv[], int pos, uint16_t* index, Print*
   return true;
 }
 
-// cfg map add <5 fields> | rm <index> | set <index> <5 fields>
+// cfg map add <5 fields> | set <index> <5 fields> | rm <index>
 static int cfg_map(int argc, char* argv[], Print* out)
 {
   const char* sub = (argc > 2) ? argv[2] : "";
+  char line[112];
+  char* field[6];
   mapping_config11_t m;
   uint16_t index;
   if(strcmp(sub, "add") == 0)
   {
-    if(!parse_mapping(argc, argv, 3, &m, out)) return 1;
+    if(split_fields(argc, argv, 3, line, sizeof(line), field, 5) != 5)
+    {
+      out->printf("Expected 5 fields: <input> <output> <layers> <scaling> <flags> (cfg help)\r\n");
+      return 1;
+    }
+    if(!parse_mapping_fields(field, &m, false, out)) return 1;
     if(!config_add_mapping(&m))
     {
       out->printf("Mapping table full (%u)\r\n", CONFIG_MAX_MAPPINGS);
@@ -294,7 +300,15 @@ static int cfg_map(int argc, char* argv[], Print* out)
   }
   if(strcmp(sub, "set") == 0)
   {
-    if(!parse_index(argc, argv, 3, &index, out) || !parse_mapping(argc, argv, 4, &m, out)) return 1;
+    // Empty fields keep the current values: cfg map set 3,,,0|2,, only
+    // changes the layers.
+    if(split_fields(argc, argv, 3, line, sizeof(line), field, 6) != 6)
+    {
+      out->printf("Expected 6 fields: <index> <input> <output> <layers> <scaling> <flags> (cfg help)\r\n");
+      return 1;
+    }
+    if(!parse_index(field[0], &index, out)) return 1;
+    if(!config_get_mapping(index, &m) || !parse_mapping_fields(field + 1, &m, true, out)) return 1;
     if(!config_set_mapping(index, &m))
     {
       out->printf("No mapping %u\r\n", index);
@@ -306,7 +320,7 @@ static int cfg_map(int argc, char* argv[], Print* out)
   if(strcmp(sub, "rm") == 0)
   {
     if(argc != 4) { out->printf("Usage: cfg map rm <index>\r\n"); return 1; }
-    if(!parse_index(argc, argv, 3, &index, out)) return 1;
+    if(!parse_index(argv[3], &index, out)) return 1;
     if(!config_remove_mapping(index))
     {
       out->printf("No mapping %u\r\n", index);
