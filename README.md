@@ -98,7 +98,7 @@ commands edit the remapping config:
 | Command | Action |
 |---|---|
 | `cfg show` | settings, mappings (numbered) and macros |
-| `cfg clear` | remove every mapping |
+| `cfg clear` | empty config: no mapping, no macro, default settings (the saved config is kept) |
 | `cfg add <input>,<output>,<layers>,<scaling>,<flags>` | append a mapping. The 5 fields are required, an empty one takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
 | `cfg rm <index>` | remove a mapping (index from `cfg show`) |
 | `cfg defaults` | built-in config |

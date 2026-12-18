@@ -28,7 +28,8 @@ static void cfg_usage(Print* out)
   out->printf("              spaces between digits are allowed\r\n");
   out->printf("              e.g. GET_CONFIG: cfg 0103 + 52 zeros\r\n");
   out->printf("  cfg show    list the settings, mappings and macros\r\n");
-  out->printf("  cfg clear   remove every mapping (the saved config is kept)\r\n");
+  out->printf("  cfg clear   empty config: no mapping, no macro, default settings\r\n");
+  out->printf("              (the saved config is kept)\r\n");
   out->printf("  cfg add <input>,<output>,<layers>,<scaling>,<flags>\r\n");
   out->printf("              append a mapping; the 5 fields are required, empty = default\r\n");
   out->printf("              input, output: hex usages, e.g. 0xFF020033,0x0007041E\r\n");
@@ -375,8 +376,8 @@ static int cmd_cfg(int argc, char* argv[], Print* out)
   }
   if(strcmp(argv[1], "clear")==0)
   {
-    config_clear_mappings();
-    out->printf("Mappings cleared (saved config unchanged)\r\n");
+    config_clear();
+    out->printf("Config cleared: no mapping, no macro, default settings (saved config unchanged)\r\n");
     return 0;
   }
   if(strcmp(argv[1], "add")==0)

@@ -251,9 +251,10 @@ bool config_suspended(void);
 uint16_t config_mapping_count(void);
 bool config_get_mapping(uint16_t index, mapping_config11_t* mapping);
 
-// Editing of the table from the CLI (cfg clear / add / rm), in RAM:
+// Editing of the config from the CLI (cfg clear / add / rm), in RAM:
 // the saved config is not changed (cfg save does it).
-void config_clear_mappings(void);
+// Empty config: no mapping, no macro, default settings.
+void config_clear(void);
 // Appends a mapping; false when the table is full.
 bool config_add_mapping(const mapping_config11_t* mapping);
 // Removes mapping index, the next ones move up; false if out of range.

@@ -75,9 +75,15 @@ static bool add_mapping(const mapping_config11_t* mapping)
     return ok;
 }
 
-void config_clear_mappings(void)
+static void clear_macros(void);
+
+void config_clear(void)
 {
     clear_mappings();
+    clear_macros();
+    config_settings_t s;
+    config_default_settings(&s);
+    config_set_settings(&s);
 }
 
 bool config_add_mapping(const mapping_config11_t* mapping)
