@@ -48,7 +48,11 @@ boot).
   preview of its steps (light: empty); the List tab has every choice,
   and typing in Search switches to it. The current choice is outlined
   in orange, and a yellow dot marks keys other mappings already use (as
-  input in the input dialog, as output in the output one). The
+  input in the input dialog, as output in the output one). Above the
+  keyboard of the output dialog, the Ctrl, Shift, Alt, AltGr and Win
+  boxes add modifiers to the key clicked: the output is the combination
+  (e.g. Ctrl+C, usage 0x0007_MMkk), pressed and released at once; they
+  show the modifiers of the current output when the dialog opens. The
   positions are in [key_layouts.js](key_layouts.js).
 - **Settings**: keyboard layout of the key names (US QWERTY or French
   AZERTY: with French, "A" is the key that types 'a' on a French
@@ -63,7 +67,7 @@ boot).
 - **JSON**: export / import. The files are those of
   [tools/config-tool](../config-tool) (`set_config.py`, `get_config.py`):
   the export has hex usages and a `_comment` per mapping, the import also
-  takes readable names ("CAM1", "LAlt", "Layer 1 active", "Macro 1",
+  takes readable names ("CAM1", "LAlt", "Ctrl+C", "Layer 1 active", "Macro 1",
   "LED LIVE_OWR", "Jog wheel +", "Mouse left", "Play/Pause") and layers written "base". Config version 1; a file
   with another version is refused.
 - **Examples**: the built-in config and the demo config of

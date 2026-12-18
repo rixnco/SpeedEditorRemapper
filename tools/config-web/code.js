@@ -1001,6 +1001,11 @@ function show_usage_modal(mapping_, source_or_target, element_) {
                 const element = (source_or_target == 'macro_item') ? modal_return_element :
                     modal_return_element.querySelector('.' + source_or_target + '_button');
                 let usage = clone.getAttribute('data-hid-usage');
+                // A keyboard key gets the modifiers ticked in the Keyboard tab.
+                const mods = modifier_boxes_value(modal_element);
+                if (mods && ((parseInt(usage, 16) & 0xFFFFFF00) >>> 0) == 0x00070000) {
+                    usage = hex_usage(0, (parseInt(usage, 16) | (mods << 8)) >>> 0);
+                }
                 if (mapping !== null) {
                     mapping[source_or_target + '_usage'] = usage;
                 }
@@ -1027,8 +1032,9 @@ function show_usage_modal(mapping_, source_or_target, element_) {
         const current_usage = (source_or_target == 'macro_item') ?
             (element_.getAttribute('data-hid-usage') || '0x00000000') : mapping_[source_or_target + '_usage'];
         update_macros_view(modal_element);
-        mark_usage_choices(modal_element, current_usage, source_or_target == 'source' ? 'source' : 'target');
-        show_usage_view(modal_element, default_usage_view(modal_element, current_usage));
+        set_modifier_boxes(modal_element, key_modifiers(current_usage));
+        mark_usage_choices(modal_element, without_modifiers(current_usage), source_or_target == 'source' ? 'source' : 'target');
+        show_usage_view(modal_element, default_usage_view(modal_element, without_modifiers(current_usage)));
         modal_.show();
     };
 }
@@ -1337,6 +1343,7 @@ function setup_rows_view(modal_element, selector, source_or_target, rows) {
 }
 
 function setup_visual_views(modal_element, source_or_target) {
+    setup_modifier_boxes(modal_element);
     setup_rows_view(modal_element, '.visual_mouse', source_or_target, MOUSE_VIEW);
     setup_rows_view(modal_element, '.visual_media', source_or_target, MEDIA_VIEW);
     setup_layers_view(modal_element, source_or_target);
@@ -1372,7 +1379,7 @@ function default_usage_view(modal_element, usage) {
 function mark_usage_choices(modal_element, current_usage, role) {
     const used = {};
     for (const mapping of config['mappings']) {
-        const usage = mapping[role + '_usage'];
+        const usage = without_modifiers(mapping[role + '_usage']);
         used[usage] = (used[usage] || 0) + 1;
     }
     modal_element.querySelectorAll('.visual_key.usage_button').forEach((element) => {
@@ -1686,7 +1693,57 @@ function readable_usage_name(usage) {
 }
 
 function readable_target_usage_name(usage) {
-    return (usage in usages['target']) ? usages['target'][usage]['name'] : usage;
+    return (usage in usages['target']) ? usages['target'][usage]['name'] : usage_to_name(usage);
+}
+
+// Keyboard target with modifiers 0x0007_MMkk (see usages.js): the
+// modifiers, and the plain key.
+function key_modifiers(usage) {
+    const u = parseInt(usage, 16) >>> 0;
+    return (((u & 0xFFFF0000) >>> 0) == 0x00070000) ? (u >> 8) & 0xFF : 0;
+}
+
+function without_modifiers(usage) {
+    return key_modifiers(usage) ? hex_usage(0, (parseInt(usage, 16) & ~0xFF00) >>> 0) : usage;
+}
+
+// Modifier boxes of the output dialog's Keyboard tab: bit of MM.
+const MODIFIER_BOXES = [['Ctrl', 0], ['Shift', 1], ['Alt', 2], ['AltGr', 6], ['Win', 3]];
+
+function setup_modifier_boxes(modal_element) {
+    const container = modal_element.querySelector('.kbd_modifiers');
+    if (container === null || container.childElementCount) {
+        return;
+    }
+    for (const [name, bit] of MODIFIER_BOXES) {
+        const div = document.createElement('div');
+        div.className = 'form-check form-check-inline';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input kbd_modifier';
+        input.id = 'kbd_modifier_' + bit;
+        input.setAttribute('data-bit', bit);
+        const label = document.createElement('label');
+        label.className = 'form-check-label';
+        label.htmlFor = input.id;
+        label.innerText = name;
+        div.append(input, label);
+        container.appendChild(div);
+    }
+}
+
+function modifier_boxes_value(modal_element) {
+    let mods = 0;
+    modal_element.querySelectorAll('.kbd_modifier').forEach((box) => {
+        if (box.checked) mods |= 1 << parseInt(box.getAttribute('data-bit'), 10);
+    });
+    return mods;
+}
+
+function set_modifier_boxes(modal_element, mods) {
+    modal_element.querySelectorAll('.kbd_modifier').forEach((box) => {
+        box.checked = !!(mods & (1 << parseInt(box.getAttribute('data-bit'), 10)));
+    });
 }
 
 // As in hid-remapper: a non-sticky layer mapping is always present on the

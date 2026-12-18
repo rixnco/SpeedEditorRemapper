@@ -24,126 +24,63 @@ const examples = [
             "mappings": [
                 {
                     "source": "CAM1",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM1",
-                    "target": "1",
+                    "target": "Alt+1",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM2",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM2",
-                    "target": "2",
+                    "target": "Alt+2",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM3",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM3",
-                    "target": "3",
+                    "target": "Alt+3",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM4",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM4",
-                    "target": "4",
+                    "target": "Alt+4",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM5",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM5",
-                    "target": "5",
+                    "target": "Alt+5",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM6",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM6",
-                    "target": "6",
+                    "target": "Alt+6",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM7",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM7",
-                    "target": "7",
+                    "target": "Alt+7",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM8",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM8",
-                    "target": "8",
+                    "target": "Alt+8",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM9",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM9",
-                    "target": "9",
+                    "target": "Alt+9",
                     "layers": [
                         0
                     ]
@@ -174,126 +111,63 @@ const examples = [
             "mappings": [
                 {
                     "source": "CAM1",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM1",
-                    "target": "1",
+                    "target": "Alt+1",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM2",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM2",
-                    "target": "2",
+                    "target": "Alt+2",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM3",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM3",
-                    "target": "3",
+                    "target": "Alt+3",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM4",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM4",
-                    "target": "4",
+                    "target": "Alt+4",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM5",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM5",
-                    "target": "5",
+                    "target": "Alt+5",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM6",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM6",
-                    "target": "6",
+                    "target": "Alt+6",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM7",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM7",
-                    "target": "7",
+                    "target": "Alt+7",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM8",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM8",
-                    "target": "8",
+                    "target": "Alt+8",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM9",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM9",
-                    "target": "9",
+                    "target": "Alt+9",
                     "layers": [
                         0
                     ]
@@ -394,126 +268,63 @@ const examples = [
             "mappings": [
                 {
                     "source": "CAM1",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM1",
-                    "target": "1 (&)",
+                    "target": "Alt+1 (&)",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM2",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM2",
-                    "target": "2 (\u00e9)",
+                    "target": "Alt+2 (\u00e9)",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM3",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM3",
-                    "target": "3 (\")",
+                    "target": "Alt+3 (\")",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM4",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM4",
-                    "target": "4 (')",
+                    "target": "Alt+4 (')",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM5",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM5",
-                    "target": "5 (()",
+                    "target": "Alt+5 (()",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM6",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM6",
-                    "target": "6 (-)",
+                    "target": "Alt+6 (-)",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM7",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM7",
-                    "target": "7 (\u00e8)",
+                    "target": "Alt+7 (\u00e8)",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM8",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM8",
-                    "target": "8 (_)",
+                    "target": "Alt+8 (_)",
                     "layers": [
                         0
                     ]
                 },
                 {
                     "source": "CAM9",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ]
-                },
-                {
-                    "source": "CAM9",
-                    "target": "9 (\u00e7)",
+                    "target": "Alt+9 (\u00e7)",
                     "layers": [
                         0
                     ]
@@ -615,15 +426,7 @@ const examples = [
             "mappings": [
                 {
                     "source": "CAM1",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM1",
-                    "target": "1",
+                    "target": "Alt+1",
                     "layers": [
                         0
                     ],
@@ -631,15 +434,7 @@ const examples = [
                 },
                 {
                     "source": "CAM2",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM2",
-                    "target": "2",
+                    "target": "Alt+2",
                     "layers": [
                         0
                     ],
@@ -647,15 +442,7 @@ const examples = [
                 },
                 {
                     "source": "CAM3",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM3",
-                    "target": "3",
+                    "target": "Alt+3",
                     "layers": [
                         0
                     ],
@@ -663,15 +450,7 @@ const examples = [
                 },
                 {
                     "source": "CAM4",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM4",
-                    "target": "4",
+                    "target": "Alt+4",
                     "layers": [
                         0
                     ],
@@ -679,15 +458,7 @@ const examples = [
                 },
                 {
                     "source": "CAM5",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM5",
-                    "target": "5",
+                    "target": "Alt+5",
                     "layers": [
                         0
                     ],
@@ -695,15 +466,7 @@ const examples = [
                 },
                 {
                     "source": "CAM6",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM6",
-                    "target": "6",
+                    "target": "Alt+6",
                     "layers": [
                         0
                     ],
@@ -711,15 +474,7 @@ const examples = [
                 },
                 {
                     "source": "CAM7",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM7",
-                    "target": "7",
+                    "target": "Alt+7",
                     "layers": [
                         0
                     ],
@@ -727,15 +482,7 @@ const examples = [
                 },
                 {
                     "source": "CAM8",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM8",
-                    "target": "8",
+                    "target": "Alt+8",
                     "layers": [
                         0
                     ],
@@ -743,15 +490,7 @@ const examples = [
                 },
                 {
                     "source": "CAM9",
-                    "target": "LAlt",
-                    "layers": [
-                        0
-                    ],
-                    "tap": true
-                },
-                {
-                    "source": "CAM9",
-                    "target": "9",
+                    "target": "Alt+9",
                     "layers": [
                         0
                     ],

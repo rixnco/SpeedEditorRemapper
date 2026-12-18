@@ -58,7 +58,7 @@ The JSON comes from a file or from standard input.
     "cam_led_blink": false,
     "exclusive_sticky_layers": true,
     "mappings": [
-        {"source": "CAM1", "target": "LAlt", "layers": [0]},
+        {"source": "CAM1", "target": "Alt+1", "layers": [0]},
         {"source": "IN", "target": "I", "layers": [0], "tap": true},
         {"source": "IN", "target": "LShift", "layers": [0], "hold": true},
         {"source": "OUT", "target": "O", "tap": true},
@@ -143,7 +143,8 @@ accepted and stored, but unused; `our_descriptor_number` is ignored. Expressions
 | Name | Usage | Use |
 |---|---|---|
 | `CAM1`, `CLOSE_UP`, `SE ESC` | `0xFF02_00kk` Speed Editor key | source, or target (sent to Resolve) |
-| `C`, `1`, `F5`, `LCtrl`, `Key Esc` | `0x0007_xxxx` keyboard key | target |
+| `C`, `1`, `F5`, `LCtrl`, `Key Esc` | `0x0007_00kk` keyboard key | target |
+| `Ctrl+C`, `Ctrl+Shift+F5`, `AltGr+E`, `Win+D` | `0x0007_MMkk` keyboard key with modifiers | target |
 | `Mouse left`, `Mouse right`, `Mouse middle`, `Mouse back`, `Mouse forward` | `0x0009_0001..0005` mouse button | target |
 | `Mouse X`, `Mouse Y`, `Mouse wheel`, `Mouse pan` | `0x0001_0030/31/38`, `0x000C_0238` mouse axis | target |
 | `Play/Pause`, `Stop`, `Next track`, `Previous track`, `Fast forward`, `Rewind`, `Mute`, `Volume up`, `Volume down`, `Brightness up`, `Brightness down` | `0x000C_xxxx` media key | target |
@@ -158,6 +159,14 @@ as `_`: `CLOSE UP`, `LIVE O/WR`. Without a prefix, a source name is
 looked up in the Speed Editor keys first and a target name in the
 keyboard keys first, so `ESC` as a source is the Speed Editor key and as
 a target the keyboard's Escape. `SE ...` and `Key ...` choose explicitly.
+
+A keyboard target can carry modifiers, pressed and released with the key
+in one go: `Ctrl+C`, `Ctrl + Shift + S`, `AltGr+E`. The modifiers are
+`Ctrl`, `Shift`, `Alt`, `Win` (left side; `LCtrl`... also work), `RCtrl`,
+`RShift`, `AltGr` (= `RAlt`), `RWin`; in the usage, bit n of MM is the
+modifier 0xE0+n (`Alt+1` = `0x0007_041E`). This replaces two mappings
+(modifier, then key) or a macro. A `+` is only a separator after a
+modifier name, so `Jog wheel +` and `Volume +` are unchanged.
 The full lists are in [usage_names.py](usage_names.py).
 
 `get_config.py` prints hex usages and a `_comment` with the names of each
@@ -203,8 +212,8 @@ key).
   - CAMn → `Layer n` is a `sticky` + `hold` mapping ticked on every
     layer, so that the long press also works from inside a layer (to
     leave it or to switch to another one).
-  - CAMn → LAlt and n are `tap` mappings: a plain mapping fires on
-    press, so a long press would send Alt+n as well.
+  - CAMn → `Alt+n` is a `tap` mapping: a plain mapping fires on press,
+    so a long press would send Alt+n as well.
   - `Layer n active` → `LED CAMn` on every layer: Resolve no longer
     drives the CAM LEDs. Inside a layer, CAMn sends nothing on a short
     press unless you add mappings for that layer.

@@ -7,6 +7,7 @@
 //
 //   0x0001_0030/31/38  mouse X / Y / wheel     target
 //   0x0007_xxxx        keyboard key            target
+//   0x0007_MMkk        key with modifiers      target ("Ctrl+C", "AltGr+E")
 //   0x0009_0001..0005  mouse buttons           target
 //   0x000C_xxxx        media (consumer) key    target
 //   0x000C_0238        horizontal mouse wheel  target
@@ -312,6 +313,22 @@ const usages = {
         "0xfff20020": { 'name': "Macro 32", 'class': 'other' },
     },
 };
+
+// Modifiers of a keyboard target 0x0007_MMkk: bit n of MM is 0xE0+n.
+// Name written, then other accepted names (as KEY_MODIFIERS in
+// tools/config-tool/usage_names.py).
+export const KEY_MODIFIERS = [
+    ["Ctrl", ["LCtrl", "Control", "LControl"]],
+    ["Shift", ["LShift"]],
+    ["Alt", ["LAlt"]],
+    ["Win", ["LWin", "GUI", "LGUI", "Cmd", "Meta"]],
+    ["RCtrl", ["RControl"]],
+    ["RShift", []],
+    ["AltGr", ["RAlt"]],
+    ["RWin", ["RGUI"]],
+];
+const MODIFIER_BITS = Object.fromEntries(KEY_MODIFIERS.flatMap(([name, aliases], bit) =>
+    [name, ...aliases].map((n) => [n.toUpperCase(), bit])));
 
 // Jog wheel (sources), mouse and media keys (targets): name, usage,
 // other accepted names, class (list section and dialog tab). Same as
@@ -664,9 +681,27 @@ export function name_to_usage(name, role) {
     if (typeof name === 'number') {
         return hex(name);
     }
-    const text = String(name).trim();
+    let text = String(name).trim();
     if (/^0[xX][0-9a-fA-F]{1,8}$/.test(text)) {
         return hex(parseInt(text, 16));
+    }
+
+    // "Ctrl+Shift+S": modifiers, then a keyboard key.
+    let mods = 0;
+    for (;;) {
+        const m = /^([A-Za-z]+)\s*\+\s*(.+)$/.exec(text);
+        if (!m || !(m[1].toUpperCase() in MODIFIER_BITS)) {
+            break;
+        }
+        mods |= 1 << MODIFIER_BITS[m[1].toUpperCase()];
+        text = m[2].trim();
+    }
+    if (mods) {
+        const usage = parseInt(name_to_usage(text, 'target'), 16);
+        if (((usage & 0xFFFF0000) >>> 0) != PAGE_KEYBOARD || (usage & 0xFF00)) {
+            throw new Error("'" + name + "': modifiers go with a keyboard key");
+        }
+        return hex(usage | (mods << 8));
     }
 
     if (/^BASE(\s+LAYER)?\s+ACTIVE$/i.test(text)) {
@@ -731,6 +766,10 @@ export function usage_to_name(usage_str) {
     const usage = parseInt(usage_str, 16) >>> 0;
     const page = (usage & 0xFFFF0000) >>> 0;
     const low = usage & 0xFFFF;
+    if (page == PAGE_KEYBOARD && (low & 0xFF00)) {
+        const mods = KEY_MODIFIERS.filter((m, bit) => low & (0x100 << bit)).map(([n]) => n);
+        return (low & 0xFF) ? [...mods, usage_to_name(hex(usage & ~0xFF00))].join('+') : mods.join('+');
+    }
     if (page == PAGE_KEYBOARD && low in KEYBOARD_REVERSE) {
         const name = KEYBOARD_REVERSE[low];
         return (normalize(name) in SE_KEYS) ? 'Key ' + name : name;

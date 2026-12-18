@@ -3,6 +3,7 @@
 #
 #   0x0001_0030/31/38  mouse X / Y / wheel     "Mouse X", "Mouse wheel"
 #   0x0007_xxxx        keyboard key            "C", "LCtrl", "F5", "Key Esc"
+#   0x0007_MMkk        key with modifiers      "Ctrl+C", "Ctrl+Shift+F5", "AltGr+E"
 #   0x0009_0001..0005  mouse buttons           "Mouse left", "Mouse back"
 #   0x000C_xxxx        media (consumer) key    "Play/Pause", "Volume up"
 #   0x000C_0238        horizontal mouse wheel  "Mouse pan"
@@ -38,6 +39,22 @@ PAGE_SE_LED = 0xFF050000
 PAGE_LAYER = 0xFFF10000
 PAGE_MACRO = 0xFFF20000
 PAGE_LAYER_STATE = 0xFFF60000
+
+# Modifiers of a keyboard target 0x0007_MMkk: bit n of MM is 0xE0+n.
+# Names written, then other accepted names; Ctrl / Shift / Alt / Win
+# without a side are the left ones, AltGr is the right Alt.
+KEY_MODIFIERS = [
+    ("Ctrl", ["LCtrl", "Control", "LControl"]),
+    ("Shift", ["LShift"]),
+    ("Alt", ["LAlt"]),
+    ("Win", ["LWin", "GUI", "LGUI", "Cmd", "Meta"]),
+    ("RCtrl", ["RControl"]),
+    ("RShift", []),
+    ("AltGr", ["RAlt"]),
+    ("RWin", ["RGUI"]),
+]
+_MODIFIER_BITS = {n.upper(): bit for bit, (name, aliases) in enumerate(KEY_MODIFIERS)
+                  for n in [name] + aliases}
 
 NLAYERS = 10      # base layer (0) + layers 1..9
 NMACROS = 32
@@ -310,6 +327,20 @@ def name_to_usage(name, role):
     if re.fullmatch(r"0[xX][0-9a-fA-F]{1,8}", text):
         return int(text, 16)
 
+    # "Ctrl+Shift+S": modifiers, then a keyboard key.
+    mods = 0
+    while True:
+        m = re.fullmatch(r"([A-Za-z]+)\s*\+\s*(.+)", text)
+        if not m or m.group(1).upper() not in _MODIFIER_BITS:
+            break
+        mods |= 1 << _MODIFIER_BITS[m.group(1).upper()]
+        text = m.group(2).strip()
+    if mods:
+        usage = name_to_usage(text, "target")
+        if (usage & 0xFFFF0000) != PAGE_KEYBOARD or usage & 0xFF00:
+            raise ValueError("'{}': modifiers go with a keyboard key".format(name))
+        return usage | (mods << 8)
+
     words = text.split()
     head = words[0].upper() if words else ""
     rest = " ".join(words[1:])
@@ -379,6 +410,10 @@ def usage_to_name(usage):
     """
     page = usage & 0xFFFF0000
     low = usage & 0xFFFF
+    if page == PAGE_KEYBOARD and low & 0xFF00:
+        mods = [KEY_MODIFIERS[bit][0] for bit in range(8) if low & (0x100 << bit)]
+        key = usage & ~0xFF00
+        return "+".join(mods + [usage_to_name(key)]) if (low & 0xFF) else "+".join(mods)
     if page == PAGE_KEYBOARD and usage in _KEYBOARD_REVERSE:
         name = _KEYBOARD_REVERSE[usage]
         if _normalize(name) in SE_KEYS:     # e.g. ESC
