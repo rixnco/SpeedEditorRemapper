@@ -68,22 +68,23 @@ commit in `platformio.ini`.
 
 ## Debug and build options
 
-Options are set in `build_flags` of `platformio.ini` (defaults in
-`src/config.h`):
+Options are set in `src/config.h`; one can be overridden for a build
+with `-D<OPTION>=<value>` in `build_flags` of `platformio.ini`:
 
 | Option | Values |
 |---|---|
 | `APP_CLI_ENABLED` | `1` (default): command line interface on the USB CDC serial port. `0`: no CLI. |
-| `APP_USB_CDC_ENABLED` | `1` (default): the USB device also exposes a CDC serial port. `0`: no serial port, only the Speed Editor interfaces and the keyboard (needs `APP_CLI_ENABLED=0` and `APP_DEBUG_PORT` other than `2`). |
-| `APP_DEBUG_PORT` | `1` (default): debug traces on the hardware UART `Serial1`, 115200 baud. `2`: on the USB CDC port `Serial` (needs `APP_CLI_ENABLED=0`). `0`: no traces. |
+| `APP_USB_CDC_ENABLED` | `1` (default): the USB device also exposes a CDC serial port. `0`: no serial port, only the Speed Editor interfaces and the keyboard (needs `APP_CLI_ENABLED=0` and `APP_DEBUG_PORT` other than `1`). |
+| `APP_DEBUG_PORT` | `2` (default): debug traces on the hardware UART `Serial1`, 115200 baud. `1`: on the USB CDC port `Serial` (needs `APP_USB_CDC_ENABLED=1` and `APP_CLI_ENABLED=0`). `0`: no traces. |
 | `CFG_LOGGER` | Adafruit core option that selects where `printf()` goes: `1` = `Serial1`, `0` = `Serial`. Keep it consistent with `APP_DEBUG_PORT`. |
 
-For example, to get the traces on the USB serial port instead of the UART:
+For example, to get the traces on the USB serial port instead of the UART,
+in `src/config.h` (or as `-D` flags in `build_flags`, plus
+`-DCFG_LOGGER=0`):
 
-```ini
-    -DCFG_LOGGER=0
-    -DAPP_CLI_ENABLED=0
-    -DAPP_DEBUG_PORT=2
+```c
+#define APP_CLI_ENABLED 0
+#define APP_DEBUG_PORT  DEBUG_PORT_SERIAL
 ```
 
 Traces sent to the USB serial port before a terminal opens it are lost.

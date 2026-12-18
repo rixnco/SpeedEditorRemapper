@@ -9,8 +9,9 @@
 //
 // The output port is selected with APP_DEBUG_PORT (see config.h):
 //   DEBUG_PORT_NONE   (0): traces compiled out
-//   DEBUG_PORT_SERIAL1(1): hardware UART Serial1, 115200 baud (default)
-//   DEBUG_PORT_SERIAL (2): USB CDC Serial (requires APP_CLI_ENABLED=0)
+//   DEBUG_PORT_SERIAL (1): USB CDC Serial (requires APP_USB_CDC_ENABLED=1
+//                          and APP_CLI_ENABLED=0)
+//   DEBUG_PORT_SERIAL1(2): hardware UART Serial1, 115200 baud (default)
 //
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
 // port it sends the buffered traces (see below); otherwise it does nothing.

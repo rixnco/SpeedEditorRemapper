@@ -4,21 +4,21 @@
 //--------------------------------------------------------
 // Build time configuration
 //
-// Every option can be overridden from platformio.ini with
-// -D<OPTION>=<value> in build_flags.
+// The options are set here. An option can still be overridden from
+// build_flags (-D<OPTION>=<value>), e.g. for a one-off build.
 //--------------------------------------------------------
 
 
 // Serial command line interface on the USB CDC port (Serial).
-//   1: enabled (default)
 //   0: disabled, Serial is left free (e.g. for debug traces)
+//   1: enabled (default)
 #ifndef APP_CLI_ENABLED
 #define APP_CLI_ENABLED 1
 #endif
 
 
 // USB CDC serial port (Serial).
-//   1: declared (default), needed by the CLI and by APP_DEBUG_PORT=2
+//   1: declared (default), needed by the CLI and by APP_DEBUG_PORT=1
 //   0: not declared, the USB device only exposes the Speed Editor
 //      interfaces and the keyboard (closer to the original device)
 #ifndef APP_USB_CDC_ENABLED
@@ -28,8 +28,9 @@
 
 // Debug traces output port (DBG_xxx macros, see debug.h).
 #define DEBUG_PORT_NONE     0   // no traces
-#define DEBUG_PORT_SERIAL1  1   // hardware UART Serial1 (default)
-#define DEBUG_PORT_SERIAL   2   // USB CDC Serial, needs APP_CLI_ENABLED=0
+#define DEBUG_PORT_SERIAL   1   // USB CDC Serial, needs APP_USB_CDC_ENABLED=1
+                                // and APP_CLI_ENABLED=0
+#define DEBUG_PORT_SERIAL1  2   // hardware UART Serial1 (default)
 #ifndef APP_DEBUG_PORT
 #define APP_DEBUG_PORT DEBUG_PORT_SERIAL1
 #endif
