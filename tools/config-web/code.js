@@ -1217,8 +1217,26 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
         const known = usage !== null && usage in usages[source_or_target];
         place_key(board, visual_key(usage, label, known ? title + ' (' + usage + ')' : title, known), x, y, w, h);
     }
-    const wheel = document.createElement('div');
     const { x, y, d } = SPEED_EDITOR_WHEEL;
+    if (!leds && JOG_WHEEL_USAGE in usages[source_or_target]) {
+        // Input dialog: the wheel is "Jog wheel", with two small round
+        // buttons on it for "Jog wheel -" (counter-clockwise) and
+        // "Jog wheel +" (clockwise).
+        const wheel = visual_key(JOG_WHEEL_USAGE, 'Jog wheel', 'Jog wheel (' + JOG_WHEEL_USAGE + ')', true);
+        wheel.classList.add('round');
+        wheel.style.paddingBottom = units(0.9);
+        place_key(board, wheel, x - d / 2, y - d / 2, d, d);
+        const turn = 0.75;
+        for (const [usage, label, dx] of [[JOG_CCW_USAGE, '\u21ba', -0.55], [JOG_CW_USAGE, '\u21bb', 0.55]]) {
+            const known = usage in usages[source_or_target];
+            const name = known ? usages[source_or_target][usage]['name'] : usage;
+            const button = visual_key(usage, label, name + ' (' + usage + ')', known);
+            button.classList.add('round', 'jog_turn');
+            place_key(board, button, x + dx - turn / 2, y + 0.45, turn, turn);
+        }
+        return;
+    }
+    const wheel = document.createElement('div');
     wheel.className = 'visual_wheel';
     wheel.innerText = 'jog wheel';
     wheel.style.left = units(x - d / 2);
@@ -1226,6 +1244,10 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
     wheel.style.width = wheel.style.height = units(d);
     board.appendChild(wheel);
 }
+
+const JOG_WHEEL_USAGE = '0xff030001';
+const JOG_CW_USAGE = '0xff030002';
+const JOG_CCW_USAGE = '0xff030003';
 
 // Input dialog: "Base active", "Layer 1 active" .. "Layer 9 active" in a row.
 // Output dialog: "Layer 1" .. "Layer 9".
@@ -1289,9 +1311,8 @@ function update_macros_view(modal_element) {
     });
 }
 
-// A row of buttons per line, for the jog wheel (input dialog), the mouse
-// and the media keys (output dialog).
-const JOG_VIEW = [[0xFF030001, 0xFF030003, 0xFF030002]];
+// A row of buttons per line, for the mouse and the media keys (output
+// dialog).
 const MOUSE_VIEW = [
     [0x00090001, 0x00090003, 0x00090002, 0x00090004, 0x00090005],
     [0x00010030, 0x00010031, 0x00010038, 0x000C0238],
@@ -1316,7 +1337,6 @@ function setup_rows_view(modal_element, selector, source_or_target, rows) {
 }
 
 function setup_visual_views(modal_element, source_or_target) {
-    setup_rows_view(modal_element, '.visual_jog', source_or_target, JOG_VIEW);
     setup_rows_view(modal_element, '.visual_mouse', source_or_target, MOUSE_VIEW);
     setup_rows_view(modal_element, '.visual_media', source_or_target, MEDIA_VIEW);
     setup_layers_view(modal_element, source_or_target);

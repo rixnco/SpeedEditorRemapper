@@ -41,8 +41,9 @@ boot).
   produce nothing.
   The input and output dialogs draw the keys where they are: a PC
   keyboard (ISO with the French layout, ANSI with the US one), the
-  Speed Editor, its keys with an LED, (input) the jog wheel, (output) the
-  mouse and the media keys, the layers (input: the layer
+  Speed Editor (input: with its jog wheel, the big circle, and two round
+  buttons on it for its clockwise / counter-clockwise turns), its keys
+  with an LED, (output) the mouse and the media keys, the layers (input: the layer
   states; output: Layer 1..9) and (output) the 32 macros, each with a
   preview of its steps (light: empty); the List tab has every choice,
   and typing in Search switches to it. The current choice is outlined

@@ -20,7 +20,7 @@
             justify-content: center; padding: 0 1px; border: 0; border-radius: 4px; line-height: 1.1;
             white-space: pre-line; text-align: center; overflow: hidden; font-size: calc(var(--u) * 0.32); }
         .visual_se .visual_key, .visual_leds .visual_key, .visual_layers .visual_key, .visual_macros .visual_key,
-        .visual_jog .visual_key, .visual_mouse .visual_key, .visual_media .visual_key { font-size: calc(var(--u) * 0.17); font-weight: 600; }
+        .visual_mouse .visual_key, .visual_media .visual_key { font-size: calc(var(--u) * 0.17); font-weight: 600; }
         .visual_macros .visual_key { justify-content: flex-start; padding: 4px 3px; }
         .macro_key_preview { font-weight: 400; font-size: calc(var(--u) * 0.15); opacity: 0.9; margin-top: 2px;
             overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
@@ -33,6 +33,12 @@
             height: 6px; border-radius: 50%; background: #ffc107; }
         .visual_leds button.visual_key::before { content: ''; width: 7px; height: 7px; border-radius: 50%;
             background: #ff4d4d; margin-bottom: 2px; flex: none; }
+        .visual_key.round { border-radius: 50%; }
+        button.visual_key.round.used::after { top: 6%; right: 50%; transform: translateX(50%); }
+        button.visual_key.jog_turn:not(.selected) { background: #0a58ca; }
+        button.visual_key.jog_turn { box-shadow: 0 0 0 2px #fff; }
+        button.visual_key.jog_turn.selected { box-shadow: 0 0 0 2px #212529; }
+        .visual_se .visual_key.jog_turn { font-size: calc(var(--u) * 0.42); font-weight: 400; }
         .visual_wheel { position: absolute; border-radius: 50%; background: #e9ecef; color: #adb5bd;
             display: flex; align-items: center; justify-content: center; font-size: 11px; }
     </style>
@@ -355,14 +361,12 @@
                     </div>
                     <ul class="nav nav-tabs mt-2 usage_view_tabs">
                         <li class="nav-item"><button type="button" class="nav-link" data-view="se">Speed Editor</button></li>
-                        <li class="nav-item"><button type="button" class="nav-link" data-view="jog">Jog wheel</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="layers">Layers</button></li>
                         <li class="nav-item"><button type="button" class="nav-link" data-view="list">List</button></li>
                     </ul>
-                    <div class="usage_view visual_scroll" data-view="se"><div class="visual_board visual_se"></div></div>
-                    <div class="usage_view" data-view="jog">
-                        <div class="visual_scroll"><div class="visual_board visual_jog"></div></div>
-                        <small class="text-muted">"Jog wheel": its movement, to a mouse axis (Scale = units per step, a step being about 1/32 turn). "Jog wheel +" / "-": the clockwise / counter-clockwise movement only; to a key, a mouse button or a media key, one press per step (times Scale). While a jog mapping applies, the wheel is not sent to Resolve.</small>
+                    <div class="usage_view" data-view="se">
+                        <div class="visual_scroll"><div class="visual_board visual_se"></div></div>
+                        <small class="text-muted">Jog wheel (the big circle): its movement, to a mouse axis (Scale = units per step, a step being about 1/32 turn). &#8635; / &#8634; ("Jog wheel +" / "-"): the clockwise / counter-clockwise movement only; to a key, a mouse button or a media key, one press per step (times Scale). While a jog mapping applies, the wheel is not sent to Resolve.</small>
                     </div>
                     <div class="usage_view" data-view="layers">
                         <div class="visual_scroll"><div class="visual_board visual_layers"></div></div>
