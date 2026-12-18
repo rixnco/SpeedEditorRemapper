@@ -1,3 +1,8 @@
+// Speed Editor authentication, ported from bmd.py in
+// https://github.com/smunaut/blackmagic-misc
+// Copyright (C) 2021 Sylvain Munaut, Apache License 2.0
+// (https://www.apache.org/licenses/LICENSE-2.0). Modified: C port.
+
 #include "sed_auth.h"
 
 

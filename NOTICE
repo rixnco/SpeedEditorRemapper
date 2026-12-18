@@ -1,0 +1,28 @@
+Speed Editor Remapper
+Required Notice: Copyright (c) 2026 Rix (https://github.com/rixnco)
+
+Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE.md),
+except for the third-party parts below, which keep their own licenses.
+
+Third-party code
+----------------
+
+hid-remapper, https://github.com/jfedor2/hid-remapper
+Copyright (c) 2023 Jacek Fedorynski
+MIT License (full text in tools/config-web/LICENSE)
+  - tools/config-web: fork of hid-remapper's config-tool-web.
+  - tools/config-tool: derived from hid-remapper's config-tool.
+  - src/remap_config.*, src/remap_engine.cpp, src/remap_usages.cpp:
+    configuration protocol and remapping logic adapted from
+    hid-remapper's firmware.
+  Each of these files carries the MIT notice.
+
+blackmagic-misc, https://github.com/smunaut/blackmagic-misc
+Copyright (C) 2021 Sylvain Munaut
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+  - src/sed_auth.*: Speed Editor authentication algorithm, from bmd.py.
+  - The Speed Editor HID protocol (keys, LEDs, jog) follows bmd.py.
+
+Dependencies (Adafruit nRF52 Arduino core, Adafruit TinyUSB, Bluefruit,
+FreeRTOS, Bootstrap...) are not part of this repository and keep their
+own licenses.

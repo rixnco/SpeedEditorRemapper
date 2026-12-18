@@ -99,3 +99,15 @@ The Speed Editor protocol and authentication were documented by
 Sylvain Munaut (`bmd.py` in
 [smunaut/blackmagic-misc](https://github.com/smunaut/blackmagic-misc),
 Apache-2.0).
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): free to use, modify
+and share for any noncommercial purpose; commercial use is not allowed.
+
+Required Notice: Copyright (c) 2026 Rix (https://github.com/rixnco)
+
+Third-party code keeps its own license: the parts derived from
+[hid-remapper](https://github.com/jfedor2/hid-remapper) are under the MIT
+License (Jacek Fedorynski), the authentication algorithm comes from
+Sylvain Munaut's `bmd.py` (Apache-2.0). See [NOTICE](NOTICE).
