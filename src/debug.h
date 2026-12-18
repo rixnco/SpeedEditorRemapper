@@ -70,7 +70,7 @@ extern DebugBuffer DbgBuffer;
 // The arguments are still passed to an empty inline function so that
 // variables only used by traces do not trigger "unused variable"
 // warnings. The calls are optimised away entirely.
-template<typename... Args> static inline void dbg_discard(Args&&...) {}
+template<typename... Args> static inline void dbg_discard(const Args&...) {}
 
 #define DBG_INIT()        do {} while(0)
 #define DBG_PRINT(...)    dbg_discard(__VA_ARGS__)
