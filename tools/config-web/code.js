@@ -1227,13 +1227,13 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
         const wheel = visual_key(JOG_WHEEL_USAGE, 'Jog wheel', 'Jog wheel (' + JOG_WHEEL_USAGE + ')', true);
         wheel.classList.add('round');
         place_key(board, wheel, x - d / 2, y - d / 2, d, d);
-        for (const [usage, label, side] of [[JOG_CCW_USAGE, '\u21ba', -1], [JOG_CW_USAGE, '\u21bb', 1]]) {
+        for (const [usage, side] of [[JOG_CCW_USAGE, -1], [JOG_CW_USAGE, 1]]) {
             const known = usage in usages[source_or_target];
             const name = known ? usages[source_or_target][usage]['name'] : usage;
             const button = visual_key(usage, '', name + ' (' + usage + ')', known);
             button.setAttribute('aria-label', name);
             button.classList.add('jog_turn');
-            draw_jog_turn(button, label, side);
+            draw_jog_turn(button, side);
             place_key(board, button, x - d / 2, y - d / 2, d, d);
         }
         return;
@@ -1248,28 +1248,35 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
 }
 
 // Bean-shaped button: an arc along the edge of the wheel, drawn as a thick
-// line with round ends. The wheel is 100 x 100; side: -1 left, 1 right.
-function draw_jog_turn(button, label, side) {
+// line with round ends, with an arrow that follows it. Seen from above,
+// both turns go down on their side of the wheel: counter-clockwise on the
+// left, clockwise on the right. The wheel is 100 x 100; side: -1 left, 1
+// right.
+function draw_jog_turn(button, side) {
     const radius = 37;
-    const angle = 42 * Math.PI / 180;                   // half of the arc
-    const end_x = 50 + side * radius * Math.cos(angle);
-    const dy = radius * Math.sin(angle);
-    const svg_element = (name, attributes) => {
-        const element = document.createElementNS('http://www.w3.org/2000/svg', name);
-        for (const [key, value] of Object.entries(attributes)) {
-            element.setAttribute(key, value);
-        }
-        return element;
+    // Point of the wheel at this distance from its centre; angle in
+    // degrees from the horizontal, positive downwards.
+    const point = (angle, r = radius) => {
+        const a = angle * Math.PI / 180;
+        return (50 + side * r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2);
     };
-    const svg = svg_element('svg', { 'viewBox': '0 0 100 100', 'aria-hidden': 'true' });
-    const d = `M ${end_x} ${50 - dy} A ${radius} ${radius} 0 0 ${side > 0 ? 1 : 0} ${end_x} ${50 + dy}`;
-    svg.appendChild(svg_element('path', { 'class': 'edge', 'd': d }));
-    svg.appendChild(svg_element('path', { 'class': 'face', 'd': d }));
-    const text = svg_element('text', { 'x': 50 + side * radius, 'y': 50 });
-    text.textContent = label;
-    svg.appendChild(text);
+    const arc = (from, to) => `M ${point(from)} A ${radius} ${radius} 0 0 ${side > 0 ? 1 : 0} ${point(to)}`;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const [name, d] of [
+        ['edge', arc(-42, 42)],
+        ['face', arc(-42, 42)],
+        ['arrow', arc(-26, 16)],
+        ['arrow_head', `M ${point(14, radius - 6)} L ${point(29)} L ${point(14, radius + 6)} Z`],
+    ]) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', name);
+        path.setAttribute('d', d);
+        svg.appendChild(path);
+    }
     button.appendChild(svg);
-    button.style.setProperty('--dot-x', end_x + '%');   // "used" dot, at the upper end
+    button.style.setProperty('--dot-x', point(-42).split(' ')[0] + '%');   // "used" dot, at the upper end
 }
 
 const JOG_WHEEL_USAGE = '0xff030001';
