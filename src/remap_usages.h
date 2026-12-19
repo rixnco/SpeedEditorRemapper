@@ -30,6 +30,7 @@
 //--------------------------------------------------------
 
 #include <stdint.h>
+#include <stddef.h>
 
 #define USAGE_PAGE_MASK         0xFFFF0000u
 #define USAGE_PAGE_DESKTOP      0x00010000u
@@ -77,6 +78,13 @@ const usage_rle_t* usages_our(void);
 
 uint16_t usages_their_count(void);
 const usage_rle_t* usages_their(void);
+
+// Short text of a usage for the traces, its type then its value:
+//   sed:33  kbd:1E  kbd:04+1E (with the modifiers)  mouse:btn1  mouse:X
+//   mouse:Y  mouse:wheel  mouse:pan  media:00E9  led:0E  layer:2  macro:1
+// Any other one in full, 0x........ Returns buffer.
+#define USAGE_TEXT_LEN 16
+const char* usage_text(uint32_t usage, char* buffer, size_t size);
 
 // Speed Editor key codes known in sed_key.h.
 uint8_t se_key_code_count(void);

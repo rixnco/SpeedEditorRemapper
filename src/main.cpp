@@ -816,16 +816,24 @@ static bool jog_relative(uint8_t mode) { return mode == 0 || mode == 2; }
 //--------------------------------------------------------
 #define JOG_TRACE_PERIOD_MS 500
 
-// " 0004 001F": the codes that are not 0, or " -"
-static const char* trace_codes(const uint16_t* codes, uint8_t count, int digits)
+// "kbd:04+1E kbd:04+1F": the codes that are not 0, each with its type
+// (usage_text()), or "kbd: -". base: usage page, and modifiers.
+static const char* trace_usages(const char* type, uint32_t base, const uint16_t* codes, uint8_t count)
 {
-  static char text[40];           // loop task only
+  static char text[ENGINE_MAX_KEYS * USAGE_TEXT_LEN];     // loop task only
   size_t len = 0;
   for(uint8_t t=0; t<count; ++t)
   {
-    if(codes[t] && len < sizeof(text) - 6) len += snprintf(text+len, sizeof(text)-len, " %0*X", digits, codes[t]);
+    if(codes[t] == 0 || len + USAGE_TEXT_LEN >= sizeof(text)) continue;
+    if(len) text[len++] = ' ';
+    usage_text(base | codes[t], text + len, USAGE_TEXT_LEN);
+    len += strlen(text + len);
   }
-  if(len == 0) strcpy(text, " -");
+  if(len == 0)
+  {
+    if(base & 0xFFFF) usage_text(base, text, sizeof(text));     // modifiers alone
+    else              snprintf(text, sizeof(text), "%s: -", type);
+  }
   return text;
 }
 
@@ -856,7 +864,7 @@ static void trace_input(const hid_report_t* r)
     memcpy(keys, r->payload, min((size_t)r->len, sizeof(keys)));
     if(memcmp(keys, trace_last_keys, sizeof(keys)) == 0) return;
     memcpy(trace_last_keys, keys, sizeof(keys));
-    DBG_DEBUG(BLE_SED, "keys%s\n", trace_codes(keys, ENGINE_MAX_KEYS, 2));
+    DBG_DEBUG(BLE_SED, "%s\n", trace_usages("sed", USAGE_PAGE_SE_KEY, keys, ENGINE_MAX_KEYS));
   }
   else if(r->id == JOG_REPORT_ID && r->len >= 5)
   {
@@ -937,7 +945,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_se_keys, out->se_keys, sizeof(sent_se_keys));
       key_report_sent();
       comm_led_blink();
-      DBG_DEBUG(USB_HID, "SED%s\n", trace_codes(sent_se_keys, ENGINE_MAX_KEYS, 2));
+      DBG_DEBUG(USB_HID, "%s\n", trace_usages("sed", USAGE_PAGE_SE_KEY, sent_se_keys, ENGINE_MAX_KEYS));
     }
   }
   if(memcmp(out->se_keys, sent_se_keys, sizeof(sent_se_keys))!=0) delivered = false;
@@ -957,7 +965,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       {
         uint16_t keys[6];
         for(int t=0; t<6; ++t) keys[t] = kbd_report.key[t];
-        DBG_DEBUG(USB_HID, "KBD %02X%s (layers %03X)\n", kbd_report.mod, trace_codes(keys, 6, 2), out->layer_mask);
+        DBG_DEBUG(USB_HID, "%s (layers %03X)\n", trace_usages("kbd", USAGE_PAGE_KEYBOARD | ((uint32_t) kbd_report.mod << 8), keys, 6), out->layer_mask);
       }
     }
   }
@@ -986,7 +994,9 @@ static bool send_engine_outputs(const engine_output_t* out)
       if(m.buttons != sent_mouse_buttons)
       {
         key_report_sent();
-        DBG_DEBUG(USB_HID, "MOUSE buttons %02X\n", m.buttons);
+        uint16_t buttons[MOUSE_BUTTON_COUNT];
+        for(int t=0; t<MOUSE_BUTTON_COUNT; ++t) buttons[t] = (m.buttons & (1 << t)) ? t+1 : 0;
+        DBG_DEBUG(USB_HID, "%s\n", trace_usages("mouse", USAGE_PAGE_BUTTON, buttons, MOUSE_BUTTON_COUNT));
       }
       sent_mouse_buttons = m.buttons;
       engine_mouse_sent(out->mouse_move);
@@ -1002,7 +1012,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_consumer, out->consumer, sizeof(sent_consumer));
       key_report_sent();
       comm_led_blink();
-      DBG_DEBUG(USB_HID, "CONSUMER%s\n", trace_codes(sent_consumer, CONSUMER_MAX_KEYS, 4));
+      DBG_DEBUG(USB_HID, "%s\n", trace_usages("media", USAGE_PAGE_CONSUMER, sent_consumer, CONSUMER_MAX_KEYS));
     }
   }
   if(memcmp(out->consumer, sent_consumer, sizeof(sent_consumer))!=0) delivered = false;

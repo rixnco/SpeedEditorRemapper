@@ -5,6 +5,7 @@
 // Copyright (c) 2023 Jacek Fedorynski, MIT License (full notice in
 // remap_config.h).
 
+#include <stdio.h>
 #include <string.h>
 #include "remap_usages.h"
 #include "remap_config.h"     // CONFIG_NLAYERS
@@ -110,6 +111,33 @@ uint16_t usages_our_count(void)          { return our_usages.count; }
 const usage_rle_t* usages_our(void)      { return our_usages.items; }
 uint16_t usages_their_count(void)        { return their_usages.count; }
 const usage_rle_t* usages_their(void)    { return their_usages.items; }
+
+const char* usage_text(uint32_t usage, char* buffer, size_t size)
+{
+    const unsigned id = usage & 0xFFFF;
+    switch(usage)
+    {
+        case USAGE_MOUSE_X:     snprintf(buffer, size, "mouse:X");     return buffer;
+        case USAGE_MOUSE_Y:     snprintf(buffer, size, "mouse:Y");     return buffer;
+        case USAGE_MOUSE_WHEEL: snprintf(buffer, size, "mouse:wheel"); return buffer;
+        case USAGE_MOUSE_PAN:   snprintf(buffer, size, "mouse:pan");   return buffer;
+    }
+    switch(usage & USAGE_PAGE_MASK)
+    {
+        case USAGE_PAGE_SE_KEY:   snprintf(buffer, size, "sed:%02X", id);      break;
+        case USAGE_PAGE_KEYBOARD:
+            if(id >> 8) snprintf(buffer, size, "kbd:%02X+%02X", id >> 8, id & 0xFF);
+            else        snprintf(buffer, size, "kbd:%02X", id);
+            break;
+        case USAGE_PAGE_BUTTON:   snprintf(buffer, size, "mouse:btn%u", id);   break;
+        case USAGE_PAGE_CONSUMER: snprintf(buffer, size, "media:%04X", id);    break;
+        case USAGE_PAGE_SE_LED:   snprintf(buffer, size, "led:%02X", id);      break;
+        case USAGE_PAGE_LAYER:    snprintf(buffer, size, "layer:%u", id);      break;
+        case USAGE_PAGE_MACRO:    snprintf(buffer, size, "macro:%u", id);      break;
+        default:                  snprintf(buffer, size, "0x%08lX", (unsigned long) usage); break;
+    }
+    return buffer;
+}
 
 uint8_t se_key_code_count(void)          { return SE_KEY_CODE_COUNT; }
 const uint8_t* se_key_codes(void)        { return SE_KEY_CODES; }
