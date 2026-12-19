@@ -13,6 +13,10 @@
 //                          and APP_CLI_ENABLED=0)
 //   DEBUG_PORT_SERIAL1(2): hardware UART Serial1, 115200 baud (default)
 //
+// The level is selected with APP_DEBUG_LEVEL (see config.h). Use
+// DBG_ERROR(), DBG_INFO(), DBG_DEBUG() or DBG_TRACE(), with the
+// arguments of printf(); a line starts with its module: "[BLE] ...".
+//
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
 // port it sends the buffered traces (see below); otherwise it does nothing.
 //--------------------------------------------------------
@@ -89,5 +93,11 @@ template<typename... Args> static inline void dbg_discard(const Args&...) {}
 #define DBG_PRINTLN(...)  DBG_SERIAL.println(__VA_ARGS__)
 #define DBG_PRINTF(...)   DBG_SERIAL.printf(__VA_ARGS__)
 #endif
+
+#define DBG_LEVEL(level, ...)  do { if(APP_DEBUG_LEVEL >= (level)) DBG_PRINTF(__VA_ARGS__); } while(0)
+#define DBG_ERROR(...)    DBG_LEVEL(DEBUG_LEVEL_ERROR, __VA_ARGS__)
+#define DBG_INFO(...)     DBG_LEVEL(DEBUG_LEVEL_INFO,  __VA_ARGS__)
+#define DBG_DEBUG(...)    DBG_LEVEL(DEBUG_LEVEL_DEBUG, __VA_ARGS__)
+#define DBG_TRACE(...)    DBG_LEVEL(DEBUG_LEVEL_TRACE, __VA_ARGS__)
 
 #endif

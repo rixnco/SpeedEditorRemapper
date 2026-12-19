@@ -2,9 +2,6 @@
 #include "Cli.h"
 #include "debug.h"
 
-// Traces of the console itself (commands, ignored input), see config.h.
-#define CLI_TRACE(...)  do { if(APP_CLI_TRACE) DBG_PRINTF(__VA_ARGS__); } while(0)
-
 
 Cli::Cli(uint8_t history_depth, uint16_t cmd_max_len, CliCmdHandler* handler, const char* prompt, const char* banner) :
   _io(nullptr),
@@ -148,13 +145,13 @@ void Cli::_discardInput()
   if(_io==nullptr) return;
   int n = _io->available();
   if(n<=0) return;
-  CLI_TRACE("[CLI] %d bytes received before the banner, ignored:", n);
+  DBG_DEBUG("[CLI] %d bytes received before the banner, ignored:", n);
   for(int t=0; t<n; ++t) {
     int c = _io->read();
-    if(t<16) CLI_TRACE(" %02X", c);
+    if(t<16) DBG_DEBUG(" %02X", c);
     (void) c;
   }
-  CLI_TRACE("\n");
+  DBG_DEBUG("\n");
 }
 
 void Cli::update()
@@ -255,7 +252,7 @@ void Cli::update()
             while(_cmd_len && isSpace(*cmd)) { *cmd=0; ++cmd; --_cmd_len; }
             if(_cmd_len==0) break;
 
-            CLI_TRACE("\ncmd: '%s'\n", cmd);
+            DBG_DEBUG("[CLI] cmd: '%s'\n", cmd);
 
             // PROCESS COMMAND
             if(_handler) _handler->process(cmd, _io, this);
@@ -276,7 +273,7 @@ void Cli::update()
             if(c=='\t') c= ' ';
             if(c<0x20 || c>0x7E) {
               // Commands are printable ASCII.
-              CLI_TRACE("[CLI] ignored byte %02X\n", c);
+              DBG_DEBUG("[CLI] ignored byte %02X\n", c);
               break;
             }
             if(_cmd_idx>=_CMD_MAX_LEN) break;
@@ -400,7 +397,7 @@ void Cli::update()
                 _updateCursor();
                 break;
               default:
-                CLI_TRACE("\n<ESC>%s ", &_esc_buffer[1]);
+                DBG_DEBUG("[CLI] unknown sequence ESC%s\n", &_esc_buffer[1]);
                 break;
             }
 
@@ -418,7 +415,7 @@ void Cli::update()
           default:
             // Not implemented yet - or not supported
             _io->printf(_esc_buffer); _io->flush();
-            CLI_TRACE("\n<ESC>%s ", &_esc_buffer[1]);
+            DBG_DEBUG("[CLI] unknown sequence ESC%s\n", &_esc_buffer[1]);
             
             break;
         }
@@ -523,8 +520,6 @@ void Cli::_updateCursor(uint16_t idx)
 
   int32_t dy= _cmd_y_end - _screen_h ;
 
-  // DBG_PRINTF("x: % 2u, % 2u, % 2u\n", _cmd_x_start, _cmd_x, _cmd_x_end);
-  // DBG_PRINTF("y: % 2u, % 2u, % 2u\n", _cmd_y_start, _cmd_y, _cmd_y_end);
 
   if(dy>0) {
     _cmd_y_start  -= dy;

@@ -17,14 +17,6 @@
 #endif
 
 
-// Debug traces of the CLI: commands received, input ignored.
-//   0: no (default)
-//   1: yes, on the port selected by APP_DEBUG_PORT
-#ifndef APP_CLI_TRACE
-#define APP_CLI_TRACE 0
-#endif
-
-
 // USB CDC serial port (Serial).
 //   1: declared (default), needed by the CLI and by APP_DEBUG_PORT=1
 //   0: not declared, the USB device only exposes the Speed Editor
@@ -41,6 +33,26 @@
 #define DEBUG_PORT_SERIAL1  2   // hardware UART Serial1 (default)
 #ifndef APP_DEBUG_PORT
 #define APP_DEBUG_PORT DEBUG_PORT_SERIAL1
+#endif
+
+
+// Level of the debug traces; each one includes the lower ones. The traces
+// above it are not compiled in.
+#define DEBUG_LEVEL_OFF     0   // no traces, same as DEBUG_PORT_NONE
+#define DEBUG_LEVEL_ERROR   1   // failures, what is dropped
+#define DEBUG_LEVEL_INFO    2   // main steps: connection, USB, config (default)
+#define DEBUG_LEVEL_DEBUG   3   // details: discovery, requests, CLI commands
+#define DEBUG_LEVEL_TRACE   4   // content of every report, LEDs, bond key
+#ifndef APP_DEBUG_LEVEL
+#define APP_DEBUG_LEVEL DEBUG_LEVEL_INFO
+#endif
+
+#if (APP_DEBUG_LEVEL < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL > DEBUG_LEVEL_TRACE)
+#error "Invalid APP_DEBUG_LEVEL value (0..4)"
+#endif
+#if APP_DEBUG_LEVEL == DEBUG_LEVEL_OFF
+#undef  APP_DEBUG_PORT
+#define APP_DEBUG_PORT DEBUG_PORT_NONE
 #endif
 
 
