@@ -764,6 +764,74 @@ static uint32_t     fwd_since_ms = 0;
 #define JOG_REPORT_ID 3
 static bool jog_relative(uint8_t mode) { return mode == 0 || mode == 2; }
 
+//--------------------------------------------------------
+// Traces of the keys and of the jog wheel (level DEBUG), light enough to
+// be left on: written from the loop task, each line in a single printf()
+// of at most 64 bytes, the size of Serial1's buffer, so that it does not
+// have to wait for its own transmission.
+//--------------------------------------------------------
+#define JOG_TRACE_PERIOD_MS 250
+
+// " 0004 001F": the codes that are not 0, or " -"
+static const char* trace_codes(const uint16_t* codes, uint8_t count, int digits)
+{
+  static char text[40];           // loop task only
+  size_t len = 0;
+  for(uint8_t t=0; t<count; ++t)
+  {
+    if(codes[t] && len < sizeof(text) - 6) len += snprintf(text+len, sizeof(text)-len, " %0*X", digits, codes[t]);
+  }
+  if(len == 0) strcpy(text, " -");
+  return text;
+}
+
+// Jog movement since the last line
+static uint32_t jog_trace_count = 0;
+static uint32_t jog_trace_since_ms = 0;
+static uint8_t  jog_trace_mode = 0;
+static int32_t  jog_trace_value = 0;
+
+static void trace_jog_flush(void)
+{
+  if(jog_trace_count == 0) return;
+  DBG_DEBUG(BLE_SED, "jog mode %u: %s%ld in %lu reports\n", jog_trace_mode,
+            jog_relative(jog_trace_mode) ? (jog_trace_value > 0 ? "+" : "") : "at ",
+            (long) jog_trace_value, (unsigned long) jog_trace_count);
+  jog_trace_count = 0;
+}
+
+// Report of the Speed Editor, once, when it leaves the queue
+static void trace_input(const hid_report_t* r)
+{
+  if(APP_DEBUG_LEVEL_BLE_SED < DEBUG_LEVEL_DEBUG || r->type != 1) return;
+  if(r->id == 4)
+  {
+    static uint16_t last_keys[ENGINE_MAX_KEYS] = {0};
+    uint16_t keys[ENGINE_MAX_KEYS] = {0};
+    memcpy(keys, r->payload, min((size_t)r->len, sizeof(keys)));
+    if(memcmp(keys, last_keys, sizeof(keys)) == 0) return;
+    memcpy(last_keys, keys, sizeof(keys));
+    DBG_DEBUG(BLE_SED, "keys%s\n", trace_codes(keys, ENGINE_MAX_KEYS, 2));
+  }
+  else if(r->id == JOG_REPORT_ID && r->len >= 5)
+  {
+    int32_t value;
+    memcpy(&value, r->payload + 1, sizeof(value));
+    // Nothing to say while the wheel does not move
+    if(jog_relative(r->payload[0]) ? value == 0
+                                   : (r->payload[0] == jog_trace_mode && value == jog_trace_value)) return;
+    if(jog_trace_count && r->payload[0] != jog_trace_mode) trace_jog_flush();
+    if(jog_trace_count == 0)
+    {
+      jog_trace_mode = r->payload[0];
+      jog_trace_value = 0;
+      jog_trace_since_ms = millis();
+    }
+    jog_trace_value = jog_relative(jog_trace_mode) ? jog_trace_value + value : value;
+    ++jog_trace_count;
+  }
+}
+
 // Merges a jog report into the pending one, when it waits for the
 // endpoint: relative moves are added, an absolute position replaces the
 // older one. Not when the mode changed.
@@ -824,9 +892,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_se_keys, out->se_keys, sizeof(sent_se_keys));
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB_HID, "SED: ");
-      for(int t=0; t<ENGINE_MAX_KEYS; ++t) DBG_MORE(TRACE, USB_HID, "%04X ", sent_se_keys[t]);
-      DBG_MORE(TRACE, USB_HID, "\n");
+      DBG_DEBUG(USB_HID, "SED%s\n", trace_codes(sent_se_keys, ENGINE_MAX_KEYS, 2));
     }
   }
   if(memcmp(out->se_keys, sent_se_keys, sizeof(sent_se_keys))!=0) delivered = false;
@@ -842,9 +908,12 @@ static bool send_engine_outputs(const engine_output_t* out)
       sent_kbd_report = kbd_report;
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB_HID, "KBD: %02X - ", kbd_report.mod);
-      for(int t=0; t<6; ++t) DBG_MORE(TRACE, USB_HID, "0x%02X ", kbd_report.key[t]);
-      DBG_MORE(TRACE, USB_HID, "(layers 0x%03X)\n", out->layer_mask);
+      if(APP_DEBUG_LEVEL_USB_HID >= DEBUG_LEVEL_DEBUG)
+      {
+        uint16_t keys[6];
+        for(int t=0; t<6; ++t) keys[t] = kbd_report.key[t];
+        DBG_DEBUG(USB_HID, "KBD %02X%s (layers %03X)\n", kbd_report.mod, trace_codes(keys, 6, 2), out->layer_mask);
+      }
     }
   }
   if(memcmp(&kbd_report, &sent_kbd_report, sizeof(kbd_report))!=0) delivered = false;
@@ -869,7 +938,11 @@ static bool send_engine_outputs(const engine_output_t* out)
     m.pan = out->mouse_move[3];
     if(usb_kbd.sendReport(REPORT_ID_MOUSE, &m, sizeof(m)))
     {
-      if(m.buttons != sent_mouse_buttons) key_report_sent();
+      if(m.buttons != sent_mouse_buttons)
+      {
+        key_report_sent();
+        DBG_DEBUG(USB_HID, "MOUSE buttons %02X\n", m.buttons);
+      }
       sent_mouse_buttons = m.buttons;
       engine_mouse_sent(out->mouse_move);
       comm_led_blink();
@@ -884,7 +957,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_consumer, out->consumer, sizeof(sent_consumer));
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB_HID, "CONSUMER: %04X %04X\n", sent_consumer[0], sent_consumer[1]);
+      DBG_DEBUG(USB_HID, "CONSUMER%s\n", trace_codes(sent_consumer, CONSUMER_MAX_KEYS, 4));
     }
   }
   if(memcmp(out->consumer, sent_consumer, sizeof(sent_consumer))!=0) delivered = false;
@@ -896,6 +969,7 @@ void task_running(void)
   bool run = false;
 
   fwd_flush();
+  if(jog_trace_count && millis() - jog_trace_since_ms >= JOG_TRACE_PERIOD_MS) trace_jog_flush();
 
   // Messages from the BLE callback, in order. A key report goes to the
   // engine, which runs right after it (one key report per run, so that
@@ -910,6 +984,7 @@ void task_running(void)
     {
       // Key report: payload = 6*uint16_t key codes (little-endian).
       xQueueReceive(msg_queue, &report, 0);
+      trace_input(&report);
       uint16_t keys[ENGINE_MAX_KEYS] = {0};
       memcpy(keys, report.payload, min((size_t)report.len, sizeof(keys)));
       engine_set_keys(keys);
@@ -924,6 +999,7 @@ void task_running(void)
       if(!engine_jog(report.payload[0], value))
       {
         xQueueReceive(msg_queue, &report, 0);   // used by the mappings
+        trace_input(&report);
         run = true;
         continue;
       }
@@ -931,10 +1007,12 @@ void task_running(void)
     if(fwd_merge(&report))
     {
       xQueueReceive(msg_queue, &report, 0);
+      trace_input(&report);
       continue;
     }
     if(fwd_has_pending) break;          // endpoint still busy
     xQueueReceive(msg_queue, &fwd_pending, 0);
+    trace_input(&fwd_pending);
     fwd_has_pending = true;
     fwd_since_ms = millis();
     fwd_flush();
