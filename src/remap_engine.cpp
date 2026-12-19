@@ -35,6 +35,7 @@ typedef struct {
   bool      passthrough;          // sent to Resolve as is
   bool      has_double;           // has double tap mappings: its tap waits
   bool      double_press;         // second press of a double tap
+  bool      acted;                // did something as soon as pressed (traces)
   uint8_t   n;
   latched_t items[ENGINE_MAX_TARGETS_PER_KEY];
 } held_key_t;
@@ -46,6 +47,7 @@ typedef struct {
 typedef struct {
   uint16_t  code;
   uint32_t  released_at;          // ms
+  bool      acted;                // see held_key_t
   uint8_t   n;
   latched_t items[ENGINE_MAX_TARGETS_PER_KEY];
 } waiting_tap_t;
@@ -269,6 +271,13 @@ static void trace_gesture(uint16_t code, const char* gesture, uint16_t mapping)
              usage_text(snapshot[mapping].target_usage, target, sizeof(target)));
 }
 
+// A key with mappings, released without any of them acting, e.g. a short
+// press when there is only a hold mapping.
+static void trace_nothing(uint16_t code)
+{
+  DBG_DEBUG(APP_MAP, "sed:%02X released, nothing done\n", code);
+}
+
 static bool is_layer_target(uint32_t usage, uint8_t* layer)
 {
   if((usage & USAGE_PAGE_MASK) != USAGE_PAGE_LAYER) return false;
@@ -401,17 +410,19 @@ static void remove_waiting(uint8_t w)
 }
 
 // The tap mappings of a key: sticky ones toggle, the others give a
-// brief press (macros start).
-static void fire_taps(uint16_t code, const latched_t* items, uint8_t n)
+// brief press (macros start). acted: the key has already done something.
+static void fire_taps(uint16_t code, const latched_t* items, uint8_t n, bool acted)
 {
   for(uint8_t t = 0; t < n; t++)
   {
     const latched_t* l = &items[t];
     if(l->kind != KIND_TAP) continue;
     trace_gesture(code, "tap", l->mapping);
+    acted = true;
     if(l->sticky) sticky_toggle(l->mapping);
     else          add_pulse(l->target, snapshot[l->mapping].scaling);
   }
+  if(n && !acted) trace_nothing(code);   // n = 0: "ignored" when pressed
 }
 
 // Taps whose double tap window has ended: single taps.
@@ -421,7 +432,7 @@ static void expire_waiting(uint32_t now)
   {
     if(now - waiting[w].released_at >= double_tap_window_ms)
     {
-      fire_taps(waiting[w].code, waiting[w].items, waiting[w].n);
+      fire_taps(waiting[w].code, waiting[w].items, waiting[w].n, waiting[w].acted);
       remove_waiting(w);
     }
     else
@@ -443,6 +454,7 @@ static void press_key(uint16_t code, uint32_t now)
   k->passthrough = false;
   k->has_double = false;
   k->double_press = false;
+  k->acted = false;
   k->n = 0;
 
   for(uint8_t w = 0; w < nwaiting; w++)
@@ -479,7 +491,11 @@ static void press_key(uint16_t code, uint32_t now)
     if(!applies) continue;
     if(!layer_target && mapping_off(m)) continue;
     used = true;
-    if(kind == KIND_PLAIN) trace_gesture(code, "press", i);
+    if(kind == KIND_PLAIN)
+    {
+      k->acted = true;
+      trace_gesture(code, "press", i);
+    }
 
     if(sticky && kind == KIND_PLAIN)
     {
@@ -510,6 +526,7 @@ static void press_key(uint16_t code, uint32_t now)
   }
 
   k->passthrough = (layer_state_mask & passthrough_mask & ~mapped_layers) != 0;
+  if(k->passthrough) k->acted = true;
   if(k->passthrough) DBG_DEBUG(APP_MAP, "sed:%02X to Resolve\n", code);
   else if(!used)     DBG_DEBUG(APP_MAP, "sed:%02X ignored\n", code);
 }
@@ -517,18 +534,23 @@ static void press_key(uint16_t code, uint32_t now)
 static void release_key(const held_key_t* k, uint32_t now)
 {
   if(k->double_press) return;          // end of a double tap
-  if(k->hold_started) return;          // held too long for a tap
+  if(k->hold_started)                  // held too long for a tap
+  {
+    if(k->n && !k->acted) trace_nothing(k->code);
+    return;
+  }
   if(k->has_double && nwaiting < ENGINE_MAX_KEYS)
   {
     // Maybe the first tap of a double tap: wait for the second one.
     waiting_tap_t* w = &waiting[nwaiting++];
     w->code = k->code;
     w->released_at = now;
+    w->acted = k->acted;
     w->n = k->n;
     memcpy(w->items, k->items, k->n * sizeof(latched_t));
     return;
   }
-  fire_taps(k->code, k->items, k->n);
+  fire_taps(k->code, k->items, k->n, k->acted);
 }
 
 static void update_held_keys(uint32_t now)
@@ -578,6 +600,7 @@ static void update_holds(uint32_t now)
     for(uint8_t t = 0; t < k->n; t++)
     {
       if(k->items[t].kind != KIND_HOLD) continue;
+      k->acted = true;
       trace_gesture(k->code, "hold", k->items[t].mapping);
       if(k->items[t].sticky) sticky_toggle(k->items[t].mapping);
       else if(is_macro_target(k->items[t].target)) trigger_macro(k->items[t].target);
