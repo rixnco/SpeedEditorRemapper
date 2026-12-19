@@ -34,6 +34,12 @@
 #ifndef APP_DEBUG_PORT
 #define APP_DEBUG_PORT DEBUG_PORT_SERIAL1
 #endif
+// RAM buffer of the traces waiting to be sent (bytes): the code that writes
+// a trace does not wait. 16 KB is about 1.4 s of output on Serial1. When it
+// is full, the oldest traces are dropped.
+#ifndef APP_DEBUG_BUFFER_SIZE
+#define APP_DEBUG_BUFFER_SIZE (16*1024)
+#endif
 
 
 // Level of the debug traces, for each module; each level includes the

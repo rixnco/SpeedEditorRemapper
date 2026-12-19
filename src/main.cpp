@@ -801,9 +801,7 @@ static bool jog_relative(uint8_t mode) { return mode == 0 || mode == 2; }
 
 //--------------------------------------------------------
 // Traces of the keys and of the jog wheel (level DEBUG), light enough to
-// be left on: written from the loop task, each line in a single printf()
-// of at most 64 bytes, the size of Serial1's buffer, so that it does not
-// have to wait for its own transmission.
+// be left on: written from the loop task, each line in a single printf().
 //--------------------------------------------------------
 #define JOG_TRACE_PERIOD_MS 500
 
@@ -1728,6 +1726,8 @@ static bool sed_authentication(void)
 
 void reset_mcu(uint32_t gpregret)
 {
+  DBG_FLUSH();
+
   // disable SD
   sd_softdevice_disable();
 

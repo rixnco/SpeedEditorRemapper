@@ -4,8 +4,8 @@
 //--------------------------------------------------------
 // Restarts the MCU after a crash or a hang, instead of staying frozen.
 //
-// - Hard fault: HardFault_Handler() sends the address of the crash to
-//   the debug port and resets.
+// - Hard fault: HardFault_Handler() sends the traces not sent yet and the
+//   address of the crash to Serial1, if it is the debug port, and resets.
 // - Hang: a timer interrupt resets when the loop or the Bluefruit
 //   callback task has been stuck for too long.
 //

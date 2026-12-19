@@ -23,46 +23,39 @@
 //
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
 // port it sends the buffered traces (see below); otherwise it does nothing.
+// DBG_FLUSH() waits for the end of the output on Serial1 (before a reset).
 //--------------------------------------------------------
 
-#if APP_DEBUG_PORT == DEBUG_PORT_SERIAL1
+#if APP_DEBUG_PORT == DEBUG_PORT_SERIAL1 || APP_DEBUG_PORT == DEBUG_PORT_SERIAL
 
-#define DBG_SERIAL        Serial1
-#define DBG_INIT()        Serial1.begin(115200)
-#define DBG_FLUSH()       Serial1.flush()
-#define DBG_TASK()        do {} while(0)
-
-#elif APP_DEBUG_PORT == DEBUG_PORT_SERIAL
-
-#if APP_CLI_ENABLED
-#error "APP_DEBUG_PORT=DEBUG_PORT_SERIAL needs APP_CLI_ENABLED=0: the CLI already uses Serial"
-#endif
-// Traces are not written directly to Serial: they are stored in a RAM
-// ring buffer (CFG_DEBUG_BUFFER_SIZE bytes) and sent to Serial from loop()
-// by DBG_TASK(). This is required because:
-// - many traces are emitted from TinyUSB callbacks, i.e. from the USB
-//   task itself: writing to Serial there can block forever once the CDC
-//   FIFO is full, since only that same task can empty it;
-// - Serial only exists once the device is attached to USB and a terminal
-//   has opened the port; earlier traces are kept instead of being lost.
+// Traces are not written directly to the port: they are copied to a RAM
+// ring buffer (APP_DEBUG_BUFFER_SIZE bytes) and sent later, so that the
+// code that writes them never waits for the port.
+// - Serial1: sent by a task of its own, started by DBG_INIT().
+// - USB Serial: sent from loop() by DBG_TASK(). Many traces are emitted
+//   from TinyUSB callbacks, i.e. from the USB task itself: writing to
+//   Serial there could block forever once the CDC FIFO is full, since only
+//   that same task can empty it. Besides, Serial only exists once the
+//   device is attached to USB and a terminal has opened the port; earlier
+//   traces are kept instead of being lost.
 // When the buffer overflows, the oldest traces are dropped and the number
-// of lost bytes is reported.
-#include <Adafruit_TinyUSB.h>
-
-#ifndef CFG_DEBUG_BUFFER_SIZE
-#define CFG_DEBUG_BUFFER_SIZE (16*1024)
-#endif
-
+// of lost bytes is reported. Do not trace from an interrupt handler.
 class DebugBuffer : public Print
 {
 public:
   using Print::write;
   size_t write(uint8_t c) override { return write(&c, 1); }
   size_t write(const uint8_t *buffer, size_t size) override;
-  // Send as much buffered data to 'out' as it can take without blocking.
-  void drain(Adafruit_USBD_CDC &out);
+  // Removes and returns up to max bytes, the oldest ones.
+  uint32_t take(uint8_t *out, uint32_t max);
+  // Text reporting the bytes lost since the last call; 0 if none.
+  int lost_message(char *out, size_t size);
+  bool empty() const { return _head == _tail; }
+  // What is left, without any lock: for the crash handler only. Returns a
+  // contiguous part of the buffer and removes it, 0 when there is no more.
+  uint32_t crash_take(const uint8_t **data);
 private:
-  uint8_t  _buf[CFG_DEBUG_BUFFER_SIZE];
+  uint8_t  _buf[APP_DEBUG_BUFFER_SIZE];
   volatile uint32_t _head = 0;   // next write position
   volatile uint32_t _tail = 0;   // next read position
   volatile uint32_t _lost = 0;   // bytes dropped on overflow
@@ -70,9 +63,33 @@ private:
 extern DebugBuffer DbgBuffer;
 
 #define DBG_SERIAL        DbgBuffer
+
+#if APP_DEBUG_PORT == DEBUG_PORT_SERIAL1
+
+void dbg_uart_begin(void);
+// Waits until all the traces have been sent, 2 s at most.
+void dbg_uart_flush(void);
+// Crash handler, interrupts disabled: sends the traces left, then msg
+// (in RAM: required by the UART's DMA).
+void dbg_uart_crash(const char* msg, uint32_t len);
+
+#define DBG_INIT()        dbg_uart_begin()
+#define DBG_FLUSH()       dbg_uart_flush()
+#define DBG_TASK()        do {} while(0)
+
+#else
+
+#if APP_CLI_ENABLED
+#error "APP_DEBUG_PORT=DEBUG_PORT_SERIAL needs APP_CLI_ENABLED=0: the CLI already uses Serial"
+#endif
+
+void dbg_usb_drain(void);
+
 #define DBG_INIT()        do {} while(0)
 #define DBG_FLUSH()       do {} while(0)
-#define DBG_TASK()        DbgBuffer.drain(Serial)
+#define DBG_TASK()        dbg_usb_drain()
+
+#endif
 
 #elif APP_DEBUG_PORT == DEBUG_PORT_NONE
 

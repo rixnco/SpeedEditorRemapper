@@ -18,22 +18,14 @@ static volatile uint32_t loop_stuck_s = 0;
 static volatile uint32_t callback_stuck_s = 0;
 static volatile bool ping_pending = false;
 
-// Sends a message without interrupts nor RTOS, then resets.
+// Sends the traces still in the buffer (up to 1.4 s) and a message, without
+// interrupts nor RTOS, then resets.
 static void die(const char* msg, int len) __attribute__((noreturn));
 static void die(const char* msg, int len)
 {
   __disable_irq();
 #if APP_DEBUG_PORT == DEBUG_PORT_SERIAL1
-  if(APP_DEBUG_LEVEL_APP >= DEBUG_LEVEL_ERROR && len > 0 && NRF_UARTE0->ENABLE)
-  {
-    delayMicroseconds(10000);           // end of the transfer in progress
-    NRF_UARTE0->EVENTS_ENDTX = 0;
-    NRF_UARTE0->TXD.PTR = (uint32_t)msg;
-    NRF_UARTE0->TXD.MAXCNT = len;
-    NRF_UARTE0->TASKS_STARTTX = 1;
-    for(int t=0; t<3000 && !NRF_UARTE0->EVENTS_ENDTX; ++t) delayMicroseconds(10);
-    delayMicroseconds(500);             // last byte
-  }
+  dbg_uart_crash(msg, APP_DEBUG_LEVEL_APP >= DEBUG_LEVEL_ERROR && len > 0 ? len : 0);
 #else
   (void)msg; (void)len;
 #endif
