@@ -36,21 +36,45 @@
 #endif
 
 
-// Level of the debug traces; each one includes the lower ones. The traces
-// above it are not compiled in.
-#define DEBUG_LEVEL_OFF     0   // no traces, same as DEBUG_PORT_NONE
+// Level of the debug traces, for each module; each level includes the
+// lower ones. The traces above it are not compiled in.
+#define DEBUG_LEVEL_OFF     0   // no traces
 #define DEBUG_LEVEL_ERROR   1   // failures, what is dropped
-#define DEBUG_LEVEL_INFO    2   // main steps: connection, USB, config (default)
+#define DEBUG_LEVEL_INFO    2   // main steps: connection, USB, config
 #define DEBUG_LEVEL_DEBUG   3   // details: discovery, requests, CLI commands
-#define DEBUG_LEVEL_TRACE   4   // content of every report, LEDs, bond key
-#ifndef APP_DEBUG_LEVEL
-#define APP_DEBUG_LEVEL DEBUG_LEVEL_INFO
+#define DEBUG_LEVEL_TRACE   4   // content of every report, LEDs, bond key (BLE)
+
+// Bluetooth side: connection, discovery, authentication, notifications
+#ifndef APP_DEBUG_LEVEL_BLE
+#define APP_DEBUG_LEVEL_BLE DEBUG_LEVEL_INFO
+#endif
+// USB side: bus events, reports, vendor and DFU requests
+#ifndef APP_DEBUG_LEVEL_USB
+#define APP_DEBUG_LEVEL_USB DEBUG_LEVEL_INFO
+#endif
+// Application: boot, config and its storage, remapping engine, LEDs
+#ifndef APP_DEBUG_LEVEL_APP
+#define APP_DEBUG_LEVEL_APP DEBUG_LEVEL_INFO
+#endif
+// Command line interface: ignored input, commands (level 3)
+#ifndef APP_DEBUG_LEVEL_CLI
+#define APP_DEBUG_LEVEL_CLI DEBUG_LEVEL_OFF
 #endif
 
-#if (APP_DEBUG_LEVEL < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL > DEBUG_LEVEL_TRACE)
-#error "Invalid APP_DEBUG_LEVEL value (0..4)"
+#if (APP_DEBUG_LEVEL_BLE < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL_BLE > DEBUG_LEVEL_TRACE)
+#error "Invalid APP_DEBUG_LEVEL_BLE value (0..4)"
 #endif
-#if APP_DEBUG_LEVEL == DEBUG_LEVEL_OFF
+#if (APP_DEBUG_LEVEL_USB < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL_USB > DEBUG_LEVEL_TRACE)
+#error "Invalid APP_DEBUG_LEVEL_USB value (0..4)"
+#endif
+#if (APP_DEBUG_LEVEL_APP < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL_APP > DEBUG_LEVEL_TRACE)
+#error "Invalid APP_DEBUG_LEVEL_APP value (0..4)"
+#endif
+#if (APP_DEBUG_LEVEL_CLI < DEBUG_LEVEL_OFF) || (APP_DEBUG_LEVEL_CLI > DEBUG_LEVEL_TRACE)
+#error "Invalid APP_DEBUG_LEVEL_CLI value (0..4)"
+#endif
+// Everything off: the debug port is not used at all.
+#if !APP_DEBUG_LEVEL_BLE && !APP_DEBUG_LEVEL_USB && !APP_DEBUG_LEVEL_APP && !APP_DEBUG_LEVEL_CLI
 #undef  APP_DEBUG_PORT
 #define APP_DEBUG_PORT DEBUG_PORT_NONE
 #endif

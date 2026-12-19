@@ -144,7 +144,7 @@ void sed_set_battery(uint8_t charging, uint8_t level)
 static void sed_trace_request(const char* who, tusb_control_request_t const *request)
 {
   static const char* const types[] = { "STD", "CLASS", "VENDOR", "?" };
-  DBG_DEBUG("[USB] %s %s %s: bmRequestType=%02X bRequest=%02X wValue=%04X wIndex=%04X wLength=%u\n",
+  DBG_DEBUG(USB, "%s %s %s: bmRequestType=%02X bRequest=%02X wValue=%04X wIndex=%04X wLength=%u\n",
              who,
              request->bmRequestType_bit.direction ? "IN " : "OUT",
              types[request->bmRequestType_bit.type & 3],
@@ -192,7 +192,7 @@ static uint16_t sed_driver_open(uint8_t rhport, tusb_desc_interface_t const *des
 
   _sed_itf_vendor = desc_itf->bInterfaceNumber;
   _sed_itf_dfu    = dfu_itf->bInterfaceNumber;
-  DBG_DEBUG("[USB] Speed Editor private function opened: vendor itf %u, DFU itf %u\n", _sed_itf_vendor, _sed_itf_dfu);
+  DBG_DEBUG(USB, "Speed Editor private function opened: vendor itf %u, DFU itf %u\n", _sed_itf_vendor, _sed_itf_dfu);
 
   return (uint16_t)(p_desc - (uint8_t const*) desc_itf);
 }
@@ -200,7 +200,7 @@ static uint16_t sed_driver_open(uint8_t rhport, tusb_desc_interface_t const *des
 static bool sed_dfu_request(uint8_t rhport, tusb_control_request_t const *request)
 {
   const char* name = request->bRequest < TU_ARRAY_SIZE(dfu_req_names) ? dfu_req_names[request->bRequest] : "?";
-  DBG_DEBUG("[DFU] %s (wValue=%04X wLength=%u)\n", name, request->wValue, request->wLength);
+  DBG_DEBUG(USB, "DFU %s (wValue=%04X wLength=%u)\n", name, request->wValue, request->wLength);
 
   switch (request->bRequest)
   {
@@ -208,7 +208,7 @@ static bool sed_dfu_request(uint8_t rhport, tusb_control_request_t const *reques
       // wValue = timeout (ms) before the host resets the bus.
       // A genuine Speed Editor would now reboot into its DFU bootloader.
       // We only acknowledge, to see what the host does next.
-      DBG_DEBUG("[DFU] Detach requested, timeout %u ms - acknowledged, NOT rebooting\n", request->wValue);
+      DBG_DEBUG(USB, "DFU Detach requested, timeout %u ms - acknowledged, NOT rebooting\n", request->wValue);
       return tud_control_status(rhport, request);
 
     case DFU_REQ_GETSTATUS:
@@ -226,7 +226,7 @@ static bool sed_dfu_request(uint8_t rhport, tusb_control_request_t const *reques
 
     default:
       // DNLOAD/UPLOAD/CLRSTATUS/ABORT are not valid in runtime mode.
-      DBG_DEBUG("[DFU] %s not supported in runtime mode - STALL\n", name);
+      DBG_DEBUG(USB, "DFU %s not supported in runtime mode - STALL\n", name);
       return false;
   }
 }
@@ -248,7 +248,7 @@ static bool sed_vendor_class_request(uint8_t rhport, uint8_t stage, tusb_control
       static uint8_t handle[2];
       handle[0] = tu_u16_low(_sed_next_handle);
       handle[1] = tu_u16_high(_sed_next_handle);
-      DBG_DEBUG("[SED] Vendor NEW_HANDLE -> %04X\n", _sed_next_handle);
+      DBG_DEBUG(USB, "Vendor NEW_HANDLE -> %04X\n", _sed_next_handle);
       ++_sed_next_handle;
       return tud_control_xfer(rhport, request, handle, sizeof(handle));
     }
@@ -263,7 +263,7 @@ static bool sed_vendor_class_request(uint8_t rhport, uint8_t stage, tusb_control
       {
         memcpy(_sed_key, _sed_key_buf, request->wLength);
         _sed_key[request->wLength] = 0;
-        DBG_DEBUG("[SED] Vendor SET_KEY wValue=%04X '%s'\n", request->wValue, _sed_key);
+        DBG_DEBUG(USB, "Vendor SET_KEY wValue=%04X '%s'\n", request->wValue, _sed_key);
       }
       return true;
 
@@ -275,18 +275,18 @@ static bool sed_vendor_class_request(uint8_t rhport, uint8_t stage, tusb_control
         if (strcmp(_sed_key, sed_properties[t].key) == 0)
         {
           const char* value = sed_properties[t].value;
-          DBG_DEBUG("[SED] Vendor GET_VALUE wValue=%04X '%s' -> '%s'\n", request->wValue, _sed_key, value);
+          DBG_DEBUG(USB, "Vendor GET_VALUE wValue=%04X '%s' -> '%s'\n", request->wValue, _sed_key, value);
           return tud_control_xfer(rhport, request, (void*) value, (uint16_t) strlen(value));
         }
       }
-      DBG_DEBUG("[SED] Vendor GET_VALUE wValue=%04X unknown key '%s' - STALL\n", request->wValue, _sed_key);
+      DBG_DEBUG(USB, "Vendor GET_VALUE wValue=%04X unknown key '%s' - STALL\n", request->wValue, _sed_key);
       return false;
     }
 
     default:
       if (stage != CONTROL_STAGE_SETUP) return true;
       sed_trace_request("Vendor itf", request);
-      DBG_DEBUG("[USB]   -> unknown request - STALL\n");
+      DBG_DEBUG(USB, "  -> unknown request - STALL\n");
       return false;
   }
 }
@@ -306,7 +306,7 @@ static bool sed_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_contr
       request->bmRequestType_bit.type      == TUSB_REQ_TYPE_STANDARD &&
       request->bRequest                    == TUSB_REQ_SET_INTERFACE)
   {
-    DBG_DEBUG("[USB] SET_INTERFACE itf %u alt %u\n", itf, request->wValue);
+    DBG_DEBUG(USB, "SET_INTERFACE itf %u alt %u\n", itf, request->wValue);
     return tud_control_status(rhport, request);
   }
 
@@ -316,7 +316,7 @@ static bool sed_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_contr
   }
 
   sed_trace_request(itf == _sed_itf_dfu ? "DFU itf" : "Vendor itf", request);
-  DBG_DEBUG("[USB]   -> not handled - STALL\n");
+  DBG_DEBUG(USB, "  -> not handled - STALL\n");
   return false;
 }
 
@@ -363,6 +363,6 @@ extern "C" bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_c
   }
 
   sed_trace_request("Vendor", request);
-  DBG_DEBUG("[USB]   -> unknown request - STALL\n");
+  DBG_DEBUG(USB, "  -> unknown request - STALL\n");
   return false;
 }

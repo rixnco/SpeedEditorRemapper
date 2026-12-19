@@ -17,22 +17,22 @@ extern "C" {
 
 void tud_mount_cb(void)
 {
-  DBG_INFO("[USB] Mounted (configured by host)\n");
+  DBG_INFO(USB, "Mounted (configured by host)\n");
 }
 
 void tud_umount_cb(void)
 {
-  DBG_INFO("[USB] Unmounted\n");
+  DBG_INFO(USB, "Unmounted\n");
 }
 
 void tud_suspend_cb(bool remote_wakeup_en)
 {
-  DBG_INFO("[USB] Suspended (remote wakeup %s)\n", remote_wakeup_en ? "enabled" : "disabled");
+  DBG_INFO(USB, "Suspended (remote wakeup %s)\n", remote_wakeup_en ? "enabled" : "disabled");
 }
 
 void tud_resume_cb(void)
 {
-  DBG_INFO("[USB] Resumed\n");
+  DBG_INFO(USB, "Resumed\n");
 }
 
 // Vendor-type control requests are handled (and traced) by
@@ -45,9 +45,9 @@ void tud_vendor_rx_cb(uint8_t itf)
   uint32_t count;
   while((count = tud_vendor_n_read(itf, buf, sizeof(buf))) > 0)
   {
-    DBG_TRACE("[USB] Vendor%u OUT (%lu):", itf, (unsigned long)count);
-    for(uint32_t t=0; t<count; ++t) DBG_TRACE(" %02X", buf[t]);
-    DBG_TRACE("\n");
+    DBG_TRACE(USB, "Vendor%u OUT (%lu):", itf, (unsigned long)count);
+    for(uint32_t t=0; t<count; ++t) DBG_MORE(TRACE, USB, " %02X", buf[t]);
+    DBG_MORE(TRACE, USB, "\n");
   }
 }
 

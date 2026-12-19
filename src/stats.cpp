@@ -29,36 +29,36 @@ void stats_latency(uint32_t us)
 
 // Prints to a Print (CLI) or to the debug traces.
 template<typename P>
-static void print_stats(P& out, const char* eol)
+static void print_stats(P& out, const char* prefix, const char* eol)
 {
   const runtime_stats_t& s = g_stats;
-  out.printf("BLE interval: %u.%02u ms, slave latency %u, timeout %u ms (%u request%s)%s",
+  out.printf("%sBLE interval: %u.%02u ms, slave latency %u, timeout %u ms (%u request%s)%s", prefix,
              (s.ble_interval * 125) / 100, (s.ble_interval * 125) % 100, s.ble_slave_latency,
              s.ble_sup_timeout * 10, s.ble_interval_requests, s.ble_interval_requests == 1 ? "" : "s", eol);
   if(s.latency_count)
   {
-    out.printf("Key latency (BLE -> USB): min %lu us, avg %lu us, max %lu us, %lu reports%s",
+    out.printf("%sKey latency (BLE -> USB): min %lu us, avg %lu us, max %lu us, %lu reports%s", prefix,
                (unsigned long) s.latency_min_us, (unsigned long) (s.latency_sum_us / s.latency_count),
                (unsigned long) s.latency_max_us, (unsigned long) s.latency_count, eol);
   }
   else
   {
-    out.printf("Key latency (BLE -> USB): no key report yet%s", eol);
+    out.printf("%sKey latency (BLE -> USB): no key report yet%s", prefix, eol);
   }
-  out.printf("Forwarded reports (jog...): %lu sent, %lu delayed (endpoint busy), %lu jog merged, %lu dropped%s",
+  out.printf("%sForwarded reports (jog...): %lu sent, %lu delayed (endpoint busy), %lu jog merged, %lu dropped%s", prefix,
              (unsigned long) s.fwd_sent, (unsigned long) s.fwd_retries, (unsigned long) s.fwd_merged,
              (unsigned long) s.fwd_dropped, eol);
-  out.printf("LED writes: %lu (%s), %lu failed%s",
+  out.printf("%sLED writes: %lu (%s), %lu failed%s", prefix,
              (unsigned long) s.led_writes, s.led_write_no_response ? "without response" : "with response",
              (unsigned long) s.led_write_failures, eol);
-  out.printf("Resolve set reports: %lu queued, %lu written, %lu dropped%s",
+  out.printf("%sResolve set reports: %lu queued, %lu written, %lu dropped%s", prefix,
              (unsigned long) s.set_report_queued, (unsigned long) s.set_report_written,
              (unsigned long) s.set_report_dropped, eol);
 }
 
 void stats_print(Print* out)
 {
-  print_stats(*out, "\r\n");
+  print_stats(*out, "", "\r\n");
 }
 
 #if APP_DEBUG_PORT != DEBUG_PORT_NONE
@@ -75,7 +75,7 @@ void stats_log(uint32_t now)
   if(memcmp(&logged, &g_stats, sizeof(logged)) == 0) return;
   logged = g_stats;
   DBG_SERIAL.printf("[STATS] ---\n");
-  print_stats(DBG_SERIAL, "\n");
+  print_stats(DBG_SERIAL, "[STATS] ", "\n");
 #else
   (void) now;
 #endif

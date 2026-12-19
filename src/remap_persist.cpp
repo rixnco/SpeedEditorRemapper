@@ -105,7 +105,7 @@ PersistConfigReturnCode config_persist(void)
     ok = ok && put(&pos, &crc, sizeof(crc));
     if(!ok)
     {
-        DBG_ERROR("[CFG] persist: config too big\n");
+        DBG_ERROR(APP, "Config persist: config too big\n");
         return PersistConfigReturnCode::CONFIG_TOO_BIG;
     }
 
@@ -113,23 +113,23 @@ PersistConfigReturnCode config_persist(void)
     File f(InternalFS);
     if(!f.open(CONFIG_FILE_TMP, FILE_O_WRITE))
     {
-        DBG_ERROR("[CFG] persist: cannot create %s\n", CONFIG_FILE_TMP);
+        DBG_ERROR(APP, "Config persist: cannot create %s\n", CONFIG_FILE_TMP);
         return PersistConfigReturnCode::WRITE_ERROR;
     }
     size_t written = f.write(buffer, pos);
     f.close();
     if(written != pos)
     {
-        DBG_ERROR("[CFG] persist: write error (%u/%lu)\n", (unsigned) written, (unsigned long) pos);
+        DBG_ERROR(APP, "Config persist: write error (%u/%lu)\n", (unsigned) written, (unsigned long) pos);
         InternalFS.remove(CONFIG_FILE_TMP);
         return PersistConfigReturnCode::WRITE_ERROR;
     }
     if(!InternalFS.rename(CONFIG_FILE_TMP, CONFIG_FILE))
     {
-        DBG_ERROR("[CFG] persist: rename failed\n");
+        DBG_ERROR(APP, "Config persist: rename failed\n");
         return PersistConfigReturnCode::WRITE_ERROR;
     }
-    DBG_INFO("[CFG] persist: %lu bytes, %u mappings\n", (unsigned long) pos, count);
+    DBG_INFO(APP, "Config persist: %lu bytes, %u mappings\n", (unsigned long) pos, count);
     return PersistConfigReturnCode::SUCCESS;
 }
 
@@ -139,7 +139,7 @@ static bool load_file(const char* path)
     File f(InternalFS);
     if(!f.open(path, FILE_O_READ))
     {
-        DBG_INFO("[CFG] %s not found\n", path);
+        DBG_INFO(APP, "%s not found\n", path);
         return false;
     }
     uint32_t size = f.size();
@@ -151,7 +151,7 @@ static bool load_file(const char* path)
     f.close();
     if(got != size || got == 0)
     {
-        DBG_ERROR("[CFG] %s: bad size %lu\n", path, (unsigned long) size);
+        DBG_ERROR(APP, "%s: bad size %lu\n", path, (unsigned long) size);
         return false;
     }
 
@@ -159,7 +159,7 @@ static bool load_file(const char* path)
     memcpy(&crc, buffer + size - sizeof(crc), sizeof(crc));
     if(config_crc32(buffer, size - sizeof(crc)) != crc)
     {
-        DBG_ERROR("[CFG] %s: bad CRC\n", path);
+        DBG_ERROR(APP, "%s: bad CRC\n", path);
         return false;
     }
     size -= sizeof(crc);
@@ -170,7 +170,7 @@ static bool load_file(const char* path)
     if(h.magic != PERSIST_MAGIC || h.version != PERSIST_VERSION ||
        h.mapping_count > CONFIG_MAX_MAPPINGS || h.macro_count > CONFIG_NMACROS)
     {
-        DBG_ERROR("[CFG] %s: version %u / %u mappings / %u macros not supported\n",
+        DBG_ERROR(APP, "%s: version %u / %u mappings / %u macros not supported\n",
                    path, h.version, h.mapping_count, h.macro_count);
         return false;
     }
@@ -190,7 +190,7 @@ static bool load_file(const char* path)
     }
     if(!ok || pos != size)
     {
-        DBG_ERROR("[CFG] %s: inconsistent content\n", path);
+        DBG_ERROR(APP, "%s: inconsistent content\n", path);
         return false;
     }
 
@@ -213,7 +213,7 @@ static bool load_file(const char* path)
         get(&pos, size, m.items, m.len * sizeof(uint32_t));
         config_set_macro(n, &m);
     }
-    DBG_INFO("[CFG] %s loaded: %u mappings\n", path, h.mapping_count);
+    DBG_INFO(APP, "%s loaded: %u mappings\n", path, h.mapping_count);
     return true;
 }
 
@@ -225,10 +225,10 @@ bool config_load(void)
         // Save interrupted between the removal of /config.bin and the
         // rename (older firmware): finish it.
         InternalFS.rename(CONFIG_FILE_TMP, CONFIG_FILE);
-        DBG_INFO("[CFG] %s recovered\n", CONFIG_FILE_TMP);
+        DBG_INFO(APP, "%s recovered\n", CONFIG_FILE_TMP);
         return true;
     }
-    DBG_INFO("[CFG] built-in config\n");
+    DBG_INFO(APP, "built-in config\n");
     return false;
 }
 

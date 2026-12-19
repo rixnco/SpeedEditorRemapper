@@ -13,9 +13,11 @@
 //                          and APP_CLI_ENABLED=0)
 //   DEBUG_PORT_SERIAL1(2): hardware UART Serial1, 115200 baud (default)
 //
-// The level is selected with APP_DEBUG_LEVEL (see config.h). Use
-// DBG_ERROR(), DBG_INFO(), DBG_DEBUG() or DBG_TRACE(), with the
-// arguments of printf(); a line starts with its module: "[BLE] ...".
+// Each module (BLE, USB, APP, CLI) has its level, APP_DEBUG_LEVEL_<module>
+// in config.h. DBG_ERROR(), DBG_INFO(), DBG_DEBUG() and DBG_TRACE() take
+// the module, then the arguments of printf():
+//   DBG_INFO(BLE, "Connected\n");            -> "[BLE] Connected"
+// DBG_MORE(TRACE, BLE, ...) continues a line started with DBG_TRACE(BLE, ...).
 //
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
 // port it sends the buffered traces (see below); otherwise it does nothing.
@@ -94,10 +96,10 @@ template<typename... Args> static inline void dbg_discard(const Args&...) {}
 #define DBG_PRINTF(...)   DBG_SERIAL.printf(__VA_ARGS__)
 #endif
 
-#define DBG_LEVEL(level, ...)  do { if(APP_DEBUG_LEVEL >= (level)) DBG_PRINTF(__VA_ARGS__); } while(0)
-#define DBG_ERROR(...)    DBG_LEVEL(DEBUG_LEVEL_ERROR, __VA_ARGS__)
-#define DBG_INFO(...)     DBG_LEVEL(DEBUG_LEVEL_INFO,  __VA_ARGS__)
-#define DBG_DEBUG(...)    DBG_LEVEL(DEBUG_LEVEL_DEBUG, __VA_ARGS__)
-#define DBG_TRACE(...)    DBG_LEVEL(DEBUG_LEVEL_TRACE, __VA_ARGS__)
+#define DBG_ERROR(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_ERROR) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
+#define DBG_INFO(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_INFO) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
+#define DBG_DEBUG(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_DEBUG) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
+#define DBG_TRACE(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_TRACE) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
+#define DBG_MORE(level, mod, ...) do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_##level) DBG_PRINTF(__VA_ARGS__); } while(0)
 
 #endif

@@ -145,13 +145,13 @@ void Cli::_discardInput()
   if(_io==nullptr) return;
   int n = _io->available();
   if(n<=0) return;
-  DBG_DEBUG("[CLI] %d bytes received before the banner, ignored:", n);
+  DBG_DEBUG(CLI, "%d bytes received before the banner, ignored:", n);
   for(int t=0; t<n; ++t) {
     int c = _io->read();
-    if(t<16) DBG_DEBUG(" %02X", c);
+    if(t<16) DBG_MORE(DEBUG, CLI, " %02X", c);
     (void) c;
   }
-  DBG_DEBUG("\n");
+  DBG_MORE(DEBUG, CLI, "\n");
 }
 
 void Cli::update()
@@ -252,7 +252,7 @@ void Cli::update()
             while(_cmd_len && isSpace(*cmd)) { *cmd=0; ++cmd; --_cmd_len; }
             if(_cmd_len==0) break;
 
-            DBG_DEBUG("[CLI] cmd: '%s'\n", cmd);
+            DBG_DEBUG(CLI, "cmd: '%s'\n", cmd);
 
             // PROCESS COMMAND
             if(_handler) _handler->process(cmd, _io, this);
@@ -273,7 +273,7 @@ void Cli::update()
             if(c=='\t') c= ' ';
             if(c<0x20 || c>0x7E) {
               // Commands are printable ASCII.
-              DBG_DEBUG("[CLI] ignored byte %02X\n", c);
+              DBG_DEBUG(CLI, "ignored byte %02X\n", c);
               break;
             }
             if(_cmd_idx>=_CMD_MAX_LEN) break;
@@ -397,7 +397,7 @@ void Cli::update()
                 _updateCursor();
                 break;
               default:
-                DBG_DEBUG("[CLI] unknown sequence ESC%s\n", &_esc_buffer[1]);
+                DBG_DEBUG(CLI, "unknown sequence ESC%s\n", &_esc_buffer[1]);
                 break;
             }
 
@@ -415,7 +415,7 @@ void Cli::update()
           default:
             // Not implemented yet - or not supported
             _io->printf(_esc_buffer); _io->flush();
-            DBG_DEBUG("[CLI] unknown sequence ESC%s\n", &_esc_buffer[1]);
+            DBG_DEBUG(CLI, "unknown sequence ESC%s\n", &_esc_buffer[1]);
             
             break;
         }
