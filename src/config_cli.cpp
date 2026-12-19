@@ -424,7 +424,19 @@ static int cmd_map(int argc, char* argv[], Print* out)
   }
   // <index> alone: show; with the 5 fields: change, the empty ones keep
   // their value.
-  int n = split_fields(argc, argv, 1, line, sizeof(line), field, 6);
+  // After "<index> " the 5 fields stand on their own, so that a leading
+  // comma is an empty input: map 3 ,,0|2,, is map 3,,,0|2,,
+  int n;
+  if(argc > 2 && !strchr(argv[1], ','))
+  {
+    field[0] = argv[1];
+    n = split_fields(argc, argv, 2, line, sizeof(line), field + 1, 5);
+    if(n >= 0) ++n;
+  }
+  else
+  {
+    n = split_fields(argc, argv, 1, line, sizeof(line), field, 6);
+  }
   if(n != 1 && n != 6)
   {
     out->printf("Usage: map <index> [<in> <out> <layers> <scaling> <flags>] (map help)\r\n");
