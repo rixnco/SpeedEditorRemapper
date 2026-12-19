@@ -656,6 +656,22 @@ void loop()
       TinyUSBDevice.setSerialDescriptor(nullptr);
     }
 
+    // Feature report 1: firmware of the Speed Editor. According to its
+    // report descriptor (Generic Device Controls page): software version
+    // (0x2A, 4 bytes), then major, minor and revision (0x2D..0x2F). The
+    // software version is the build that Resolve reads over USB as
+    // "BuildId" (see sed_properties[]), little-endian.
+    if(APP_DEBUG_LEVEL_BLE_SED >= DEBUG_LEVEL_INFO && identity_feature_report) {
+      uint8_t id[16] = {0};
+      uint16_t len = identity_feature_report->read(id, sizeof(id));
+      if(len == 7) {
+        DBG_INFO(BLE_SED, "Firmware: %u.%u.%u, build %02x%02x%02x%02x\n", id[4], id[5], id[6], id[3], id[2], id[1], id[0]);
+      } else {
+        DBG_ERROR(BLE_SED, "Report 1-3: %u bytes instead of 7\n", len);
+      }
+      for(uint16_t t=0; t<len; ++t) DBG_MORE(DEBUG, BLE_SED, "%s%02X%s", t ? " " : "[BLE][SED] Report 1-3: ", id[t], t==len-1 ? "\n" : "");
+    }
+
     // Initial battery status, later updated by report 7 notifications.
     if(batt_input_report) {
       uint8_t batt[2];
