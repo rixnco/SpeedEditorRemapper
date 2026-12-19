@@ -142,7 +142,7 @@ void led_task(uint32_t now, led_write_fn write)
     if(write(SE_LED_REPORT_ID, (const uint8_t*) &leds, sizeof(leds)))
     {
       sent_leds = leds;
-      DBG_TRACE(APP, "LED 0x%05lX (Resolve 0x%05lX, overlay 0x%05lX/0x%05lX)\n",
+      DBG_TRACE(LED, "0x%05lX (Resolve 0x%05lX, overlay 0x%05lX/0x%05lX)\n",
                  (unsigned long) leds, (unsigned long) resolve,
                  (unsigned long) overlay_value, (unsigned long) overlay_mask);
     }
@@ -163,7 +163,7 @@ void led_task(uint32_t now, led_write_fn write)
     if(write(SE_JOG_LED_REPORT_ID, &jog_leds, sizeof(jog_leds)))
     {
       sent_jog_leds = jog_leds;
-      DBG_TRACE(APP, "LED jog 0x%02X\n", jog_leds);
+      DBG_TRACE(LED, "jog 0x%02X\n", jog_leds);
     }
     else if(jog_dirty)
     {

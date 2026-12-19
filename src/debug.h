@@ -15,7 +15,8 @@
 //
 // Each module (BLE, USB, APP, CLI) has its level, APP_DEBUG_LEVEL_<module>
 // in config.h. DBG_ERROR(), DBG_INFO(), DBG_DEBUG() and DBG_TRACE() take
-// the module, then the arguments of printf():
+// a prefix, then the arguments of printf(). The prefix is a module or one
+// of its parts, listed below, which follow the level of the module:
 //   DBG_INFO(BLE, "Connected\n");            -> "[BLE] Connected"
 // DBG_MORE(TRACE, BLE, ...) continues a line started with DBG_TRACE(BLE, ...).
 //
@@ -95,6 +96,15 @@ template<typename... Args> static inline void dbg_discard(const Args&...) {}
 #define DBG_PRINTLN(...)  DBG_SERIAL.println(__VA_ARGS__)
 #define DBG_PRINTF(...)   DBG_SERIAL.printf(__VA_ARGS__)
 #endif
+
+// Prefixes other than the modules, and the module whose level they follow.
+#define APP_DEBUG_LEVEL_SED   APP_DEBUG_LEVEL_BLE   // Speed Editor: authentication, battery
+#define APP_DEBUG_LEVEL_HID   APP_DEBUG_LEVEL_BLE   // HID service of the Speed Editor
+#define APP_DEBUG_LEVEL_DIS   APP_DEBUG_LEVEL_BLE   // Device Information Service
+#define APP_DEBUG_LEVEL_DFU   APP_DEBUG_LEVEL_USB   // DFU requests from the host
+#define APP_DEBUG_LEVEL_CFG   APP_DEBUG_LEVEL_APP   // config: protocol, storage
+#define APP_DEBUG_LEVEL_MAP   APP_DEBUG_LEVEL_APP   // remapping engine
+#define APP_DEBUG_LEVEL_LED   APP_DEBUG_LEVEL_APP   // Speed Editor LEDs
 
 #define DBG_ERROR(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_ERROR) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
 #define DBG_INFO(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_INFO) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)

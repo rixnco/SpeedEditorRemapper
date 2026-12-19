@@ -37,7 +37,8 @@
 
 
 // Level of the debug traces, for each module; each level includes the
-// lower ones. The traces above it are not compiled in.
+// lower ones. The traces above it are not compiled in. The other prefixes
+// ([SED], [MAP]...) follow the level of their module, given in brackets.
 #define DEBUG_LEVEL_OFF     0   // no traces
 #define DEBUG_LEVEL_ERROR   1   // failures, what is dropped
 #define DEBUG_LEVEL_INFO    2   // main steps: connection, USB, config
@@ -45,18 +46,20 @@
 #define DEBUG_LEVEL_TRACE   4   // content of every report, LEDs, bond key (BLE)
 
 // Bluetooth side: connection, discovery, authentication, notifications
+// ([BLE] [SED] [HID] [DIS])
 #ifndef APP_DEBUG_LEVEL_BLE
 #define APP_DEBUG_LEVEL_BLE DEBUG_LEVEL_INFO
 #endif
-// USB side: bus events, reports, vendor and DFU requests
+// USB side: bus events, reports, vendor and DFU requests ([USB] [DFU])
 #ifndef APP_DEBUG_LEVEL_USB
 #define APP_DEBUG_LEVEL_USB DEBUG_LEVEL_INFO
 #endif
 // Application: boot, config and its storage, remapping engine, LEDs
+// ([APP] [CFG] [MAP] [LED])
 #ifndef APP_DEBUG_LEVEL_APP
 #define APP_DEBUG_LEVEL_APP DEBUG_LEVEL_INFO
 #endif
-// Command line interface: ignored input, commands (level 3)
+// Command line interface: ignored input, commands (level 3) ([CLI])
 #ifndef APP_DEBUG_LEVEL_CLI
 #define APP_DEBUG_LEVEL_CLI DEBUG_LEVEL_OFF
 #endif

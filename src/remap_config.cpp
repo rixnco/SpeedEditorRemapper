@@ -544,6 +544,6 @@ void config_task(void)
     persist_requested = false;
     uint32_t start = millis();
     persist_result = config_persist();
-    DBG_DEBUG(APP, "Config persist over USB: result %d in %lu ms\n",
+    DBG_DEBUG(CFG, "persist over USB: result %d in %lu ms\n",
                (int) persist_result, (unsigned long) (millis() - start));
 }
