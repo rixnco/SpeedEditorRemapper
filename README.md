@@ -131,6 +131,11 @@ macros and settings are printed the way the commands take them, so a line
 can be typed back. Changes are used at once, and lost at reboot unless
 saved with `cfg save`.
 
+`stats` shows runtime measurements (BLE interval, key latency, forwarded
+reports, LEDs) and `stats reset` resets the counters. `stats <ms>` also
+prints them in the debug traces at that interval (500 ms min) when they
+changed, until `stats off` or a reboot.
+
 ## Repository layout
 
 | Path | Content |
