@@ -249,12 +249,12 @@ static void reload_config(void)
       }
       else
       {
-        DBG_PRINTF("[MAP] more than %d Jog +/- key mappings, #%u ignored\n", MAX_JOG_KEYS, i);
+        DBG_ERROR("[MAP] more than %d Jog +/- key mappings, #%u ignored\n", MAX_JOG_KEYS, i);
       }
     }
   }
   snapshot_valid = true;
-  DBG_PRINTF("[MAP] Config loaded: %u mappings, passthrough 0x%03X, tap/hold %lu ms, double tap %lu ms\n",
+  DBG_INFO("[MAP] Config loaded: %u mappings, passthrough 0x%03X, tap/hold %lu ms, double tap %lu ms\n",
              snapshot_count, passthrough_mask, (unsigned long) tap_hold_threshold_ms,
              (unsigned long) double_tap_window_ms);
 }
@@ -305,7 +305,7 @@ static void trigger_macro(uint32_t target)
   if(!macro_snapshot[n-1].started) return;   // empty macro
   if(macro_queue_count >= MACRO_QUEUE_LEN)
   {
-    DBG_PRINTF("[MAP] macro queue full, macro %lu dropped\n", (unsigned long) n);
+    DBG_ERROR("[MAP] macro queue full, macro %lu dropped\n", (unsigned long) n);
     return;
   }
   macro_queue[(macro_queue_head + macro_queue_count) % MACRO_QUEUE_LEN] = (uint8_t)(n-1);
@@ -488,7 +488,7 @@ static void press_key(uint16_t code, uint32_t now)
     }
     else
     {
-      DBG_PRINTF("[MAP] key %02X: more than %d mappings, ignored 0x%08lX\n",
+      DBG_ERROR("[MAP] key %02X: more than %d mappings, ignored 0x%08lX\n",
                  code, ENGINE_MAX_TARGETS_PER_KEY, (unsigned long) m->target_usage);
     }
   }
