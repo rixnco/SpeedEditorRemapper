@@ -3,18 +3,18 @@
 
 //--------------------------------------------------------
 // Runtime measurements, shown by the "stats" CLI command and in the
-// debug traces (stats_log(), off by default: "stats <ms>" turns it on). Counters are only written from the loop task, except
+// debug traces (stats_log(), off by default: "stats <s>" turns it on). Counters are only written from the loop task, except
 // where noted; reading them from the CLI (same task) needs no lock.
 //--------------------------------------------------------
 
 #include <Arduino.h>
 
-// Period of the stats in the debug traces at boot, 0: off.
-#ifndef STATS_LOG_PERIOD_MS
-#define STATS_LOG_PERIOD_MS  0
+// Period of the stats in the debug traces at boot, in seconds, 0: off.
+#ifndef STATS_LOG_PERIOD_S
+#define STATS_LOG_PERIOD_S  0
 #endif
-// Shortest period for "stats <ms>": printing takes about 40 ms.
-#define STATS_LOG_PERIOD_MIN_MS  500
+// Longest period for "stats <s>".
+#define STATS_LOG_PERIOD_MAX_S  3600
 
 typedef struct {
   // BLE connection with the Speed Editor (units of 1.25 ms / 10 ms).

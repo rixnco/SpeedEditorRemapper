@@ -62,7 +62,7 @@ void stats_print(Print* out)
 }
 
 #if APP_DEBUG_PORT != DEBUG_PORT_NONE
-static uint32_t log_period = STATS_LOG_PERIOD_MS;     // ms, 0: off
+static uint32_t log_period = STATS_LOG_PERIOD_S;      // seconds, 0: off
 static uint32_t last_log = 0;
 static runtime_stats_t logged;
 #endif
@@ -70,7 +70,7 @@ static runtime_stats_t logged;
 void stats_log(uint32_t now)
 {
 #if APP_DEBUG_PORT != DEBUG_PORT_NONE
-  if(log_period == 0 || now - last_log < log_period) return;
+  if(log_period == 0 || now - last_log < log_period * 1000) return;
   last_log = now;
   if(memcmp(&logged, &g_stats, sizeof(logged)) == 0) return;
   logged = g_stats;
@@ -86,8 +86,8 @@ static void stats_usage(Print* out)
 {
   out->printf("Usage:\r\n");
   out->printf("  stats         show the measurements\r\n");
-  out->printf("  stats <ms>    also print them in the debug traces at this interval\r\n");
-  out->printf("                (%u ms min), when they changed; off at reboot\r\n", STATS_LOG_PERIOD_MIN_MS);
+  out->printf("  stats <s>     also print them in the debug traces at this interval, in\r\n");
+  out->printf("                seconds (1..%u), when they changed; off at reboot\r\n", STATS_LOG_PERIOD_MAX_S);
   out->printf("  stats off     stop it\r\n");
   out->printf("  stats reset   reset the counters\r\n");
 }
@@ -95,7 +95,7 @@ static void stats_usage(Print* out)
 static void print_trace_state(Print* out)
 {
 #if APP_DEBUG_PORT != DEBUG_PORT_NONE
-  if(log_period) out->printf("Trace: %lu ms\r\n", (unsigned long) log_period);
+  if(log_period) out->printf("Trace: %lu s\r\n", (unsigned long) log_period);
   else           out->printf("Trace: off\r\n");
 #else
   out->printf("Trace: not available (no debug port in this build)\r\n");
@@ -133,10 +133,10 @@ static int cmd_stats(int argc, char* argv[], Print* out)
   {
     char* end = nullptr;
     period = strtoul(arg, &end, 10);
-    if(*arg < '0' || *arg > '9' || *end || period < STATS_LOG_PERIOD_MIN_MS || period > 3600000)
+    if(*arg < '0' || *arg > '9' || *end || period < 1 || period > STATS_LOG_PERIOD_MAX_S)
     {
-      out->printf("Expected off, reset or an interval in ms (%u..3600000), got '%s' (stats help)\r\n",
-                  STATS_LOG_PERIOD_MIN_MS, arg);
+      out->printf("Expected off, reset or an interval in seconds (1..%u), got '%s' (stats help)\r\n",
+                  STATS_LOG_PERIOD_MAX_S, arg);
       return 1;
     }
   }
@@ -151,6 +151,6 @@ static int cmd_stats(int argc, char* argv[], Print* out)
 
 void stats_cli_register(CliCommands& commands)
 {
-  commands.add("stats", "Runtime measurements: stats | <ms> | off | reset (stats help)", cmd_stats);
+  commands.add("stats", "Runtime measurements: stats | <s> | off | reset (stats help)", cmd_stats);
 }
 #endif

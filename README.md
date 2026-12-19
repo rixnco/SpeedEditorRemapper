@@ -132,8 +132,8 @@ can be typed back. Changes are used at once, and lost at reboot unless
 saved with `cfg save`.
 
 `stats` shows runtime measurements (BLE interval, key latency, forwarded
-reports, LEDs) and `stats reset` resets the counters. `stats <ms>` also
-prints them in the debug traces at that interval (500 ms min) when they
+reports, LEDs) and `stats reset` resets the counters. `stats <s>` also
+prints them in the debug traces every `s` seconds (1..3600) when they
 changed, until `stats off` or a reboot.
 
 ## Repository layout
