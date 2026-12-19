@@ -155,6 +155,7 @@ static void sticky_flip(uint16_t m)
   sticky_on[m >> 3] ^= (1 << (m & 7));
   if(sticky_get(m)) sticky_count++;
   else              sticky_count--;
+  DBG_DEBUG(APP_MAP, "#%u sticky %s\n", m, sticky_get(m) ? "on" : "off");
 }
 static void sticky_toggle(uint16_t m)
 {
@@ -257,6 +258,13 @@ static void reload_config(void)
   DBG_INFO(APP_MAP, "Config loaded: %u mappings, passthrough 0x%03X, tap/hold %lu ms, double tap %lu ms\n",
              snapshot_count, passthrough_mask, (unsigned long) tap_hold_threshold_ms,
              (unsigned long) double_tap_window_ms);
+}
+
+// A mapping that acts, and the gesture that started it.
+static void trace_gesture(uint16_t code, const char* gesture, uint16_t mapping)
+{
+  DBG_DEBUG(APP_MAP, "key %02X: %s -> #%u 0x%08lX\n", code, gesture, mapping,
+             (unsigned long) snapshot[mapping].target_usage);
 }
 
 static bool is_layer_target(uint32_t usage, uint8_t* layer)
@@ -377,6 +385,7 @@ static void press_double(held_key_t* k, const waiting_tap_t* w)
   {
     const latched_t* l = &w->items[t];
     if(l->kind != KIND_DOUBLE) continue;
+    trace_gesture(k->code, "double tap", l->mapping);
     if(l->sticky)                         sticky_toggle(l->mapping);
     else if(is_macro_target(l->target))   trigger_macro(l->target);
     else                                  k->items[k->n++] = *l;
@@ -391,12 +400,13 @@ static void remove_waiting(uint8_t w)
 
 // The tap mappings of a key: sticky ones toggle, the others give a
 // brief press (macros start).
-static void fire_taps(const latched_t* items, uint8_t n)
+static void fire_taps(uint16_t code, const latched_t* items, uint8_t n)
 {
   for(uint8_t t = 0; t < n; t++)
   {
     const latched_t* l = &items[t];
     if(l->kind != KIND_TAP) continue;
+    trace_gesture(code, "tap", l->mapping);
     if(l->sticky) sticky_toggle(l->mapping);
     else          add_pulse(l->target, snapshot[l->mapping].scaling);
   }
@@ -409,7 +419,7 @@ static void expire_waiting(uint32_t now)
   {
     if(now - waiting[w].released_at >= double_tap_window_ms)
     {
-      fire_taps(waiting[w].items, waiting[w].n);
+      fire_taps(waiting[w].code, waiting[w].items, waiting[w].n);
       remove_waiting(w);
     }
     else
@@ -443,6 +453,7 @@ static void press_key(uint16_t code, uint32_t now)
 
   uint32_t source = USAGE_PAGE_SE_KEY | code;
   uint16_t mapped_layers = 0;
+  bool used = false;                   // by a mapping, now or later (traces)
 
   for(uint16_t i = 0; i < snapshot_count; i++)
   {
@@ -465,6 +476,8 @@ static void press_key(uint16_t code, uint32_t now)
     bool applies = (mask & layer_state_mask) || (sticky && sticky_get(i));
     if(!applies) continue;
     if(!layer_target && mapping_off(m)) continue;
+    used = true;
+    if(kind == KIND_PLAIN) trace_gesture(code, "press", i);
 
     if(sticky && kind == KIND_PLAIN)
     {
@@ -494,6 +507,8 @@ static void press_key(uint16_t code, uint32_t now)
   }
 
   k->passthrough = (layer_state_mask & passthrough_mask & ~mapped_layers) != 0;
+  if(k->passthrough) DBG_DEBUG(APP_MAP, "key %02X: to Resolve\n", code);
+  else if(!used)     DBG_DEBUG(APP_MAP, "key %02X: ignored\n", code);
 }
 
 static void release_key(const held_key_t* k, uint32_t now)
@@ -510,7 +525,7 @@ static void release_key(const held_key_t* k, uint32_t now)
     memcpy(w->items, k->items, k->n * sizeof(latched_t));
     return;
   }
-  fire_taps(k->items, k->n);
+  fire_taps(k->code, k->items, k->n);
 }
 
 static void update_held_keys(uint32_t now)
@@ -560,6 +575,7 @@ static void update_holds(uint32_t now)
     for(uint8_t t = 0; t < k->n; t++)
     {
       if(k->items[t].kind != KIND_HOLD) continue;
+      trace_gesture(k->code, "hold", k->items[t].mapping);
       if(k->items[t].sticky) sticky_toggle(k->items[t].mapping);
       else if(is_macro_target(k->items[t].target)) trigger_macro(k->items[t].target);
     }
@@ -593,7 +609,9 @@ static void compute_layers(void)
     if(sticky_get(i) && is_layer_target(snapshot[i].target_usage, &layer)) mask |= (1 << layer);
   }
   // If no layer is active then the base layer (0) is active.
-  layer_state_mask = mask ? mask : 1;
+  if(mask == 0) mask = 1;
+  if(mask != layer_state_mask) DBG_DEBUG(APP_MAP, "layers %03X -> %03X\n", layer_state_mask, mask);
+  layer_state_mask = mask;
 }
 
 static void add_key(uint8_t* keys, uint8_t key)
@@ -835,6 +853,7 @@ void engine_run(uint32_t now, engine_output_t* out)
     macro_pos = 0;
     macro_frames_left = macro_entry_duration;
     macro_playing = true;
+    DBG_DEBUG(APP_MAP, "macro %u start\n", macro_current + 1);
     macro_step_moved = false;
   }
   if(macro_playing)
@@ -917,6 +936,7 @@ static void macro_next_frame(void)
   else
   {
     macro_playing = false;
+    DBG_DEBUG(APP_MAP, "macro %u end\n", macro_current + 1);
   }
 }
 
