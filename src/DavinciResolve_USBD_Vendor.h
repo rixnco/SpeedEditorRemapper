@@ -48,4 +48,8 @@ private:
 // vendor request C0/08, like the genuine device does.
 void sed_set_battery(uint8_t charging, uint8_t level);
 
+// Firmware build answered to Resolve's "BuildId" request, 8 hexadecimal
+// digits. To be called before the USB device is attached.
+void sed_set_build_id(uint32_t build);
+
 #endif // __DAVINCIRRESOLVE_USBD_VENDOR__

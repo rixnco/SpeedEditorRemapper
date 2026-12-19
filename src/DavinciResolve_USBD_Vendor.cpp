@@ -120,11 +120,15 @@ typedef struct {
   const char* value;
 } sed_property_t;
 
+// Firmware build of the Speed Editor: the one it reports over BLE, see
+// sed_set_build_id(), else the one of the device the captures come from.
+// Must match what DaVinci Resolve expects, otherwise it offers a firmware
+// update.
+static char _sed_build_id[8+1] = "b13612e5";
+
 static const sed_property_t sed_properties[] = {
   { "DeviceName", "DaVinci Keyboard" },
-  // Firmware build of the Speed Editor this was captured from. Must match
-  // what DaVinci Resolve expects, otherwise it offers a firmware update.
-  { "BuildId",    "b13612e5" },
+  { "BuildId",    _sed_build_id },
 };
 
 #define SED_KEY_MAX 64
@@ -134,6 +138,11 @@ static uint8_t _sed_key_buf[SED_KEY_MAX];
 
 static volatile uint8_t _sed_batt_level    = 100;
 static volatile uint8_t _sed_batt_charging = 0;
+
+void sed_set_build_id(uint32_t build)
+{
+  snprintf(_sed_build_id, sizeof(_sed_build_id), "%08lx", (unsigned long) build);
+}
 
 void sed_set_battery(uint8_t charging, uint8_t level)
 {
