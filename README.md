@@ -32,6 +32,9 @@ actions and media keys.
    [tools/config-tool](tools/config-tool) and saved in the dongle. By
    default `CAM1`..`CAM9` become `Alt+1`..`Alt+9`.
 
+Diagrams: [architecture](architecture.md), [remapping engine](engine.md),
+[mappings in detail](mapping.md) (layers, tap / hold / double tap, sticky).
+
 ## Hardware
 
 | Board | PlatformIO env | Notes |
