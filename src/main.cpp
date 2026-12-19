@@ -770,7 +770,7 @@ static bool jog_relative(uint8_t mode) { return mode == 0 || mode == 2; }
 // of at most 64 bytes, the size of Serial1's buffer, so that it does not
 // have to wait for its own transmission.
 //--------------------------------------------------------
-#define JOG_TRACE_PERIOD_MS 250
+#define JOG_TRACE_PERIOD_MS 500
 
 // " 0004 001F": the codes that are not 0, or " -"
 static const char* trace_codes(const uint16_t* codes, uint8_t count, int digits)
@@ -786,18 +786,18 @@ static const char* trace_codes(const uint16_t* codes, uint8_t count, int digits)
 }
 
 // Jog movement since the last line
-static uint32_t jog_trace_count = 0;
+static bool     jog_trace_pending = false;
 static uint32_t jog_trace_since_ms = 0;
 static uint8_t  jog_trace_mode = 0;
 static int32_t  jog_trace_value = 0;
 
 static void trace_jog_flush(void)
 {
-  if(jog_trace_count == 0) return;
-  DBG_DEBUG(BLE_SED, "jog mode %u: %s%ld in %lu reports\n", jog_trace_mode,
+  if(!jog_trace_pending) return;
+  DBG_DEBUG(BLE_SED, "jog mode %u: %s%ld\n", jog_trace_mode,
             jog_relative(jog_trace_mode) ? (jog_trace_value > 0 ? "+" : "") : "at ",
-            (long) jog_trace_value, (unsigned long) jog_trace_count);
-  jog_trace_count = 0;
+            (long) jog_trace_value);
+  jog_trace_pending = false;
 }
 
 // Report of the Speed Editor, once, when it leaves the queue
@@ -820,15 +820,15 @@ static void trace_input(const hid_report_t* r)
     // Nothing to say while the wheel does not move
     if(jog_relative(r->payload[0]) ? value == 0
                                    : (r->payload[0] == jog_trace_mode && value == jog_trace_value)) return;
-    if(jog_trace_count && r->payload[0] != jog_trace_mode) trace_jog_flush();
-    if(jog_trace_count == 0)
+    if(jog_trace_pending && r->payload[0] != jog_trace_mode) trace_jog_flush();
+    if(!jog_trace_pending)
     {
       jog_trace_mode = r->payload[0];
       jog_trace_value = 0;
       jog_trace_since_ms = millis();
     }
     jog_trace_value = jog_relative(jog_trace_mode) ? jog_trace_value + value : value;
-    ++jog_trace_count;
+    jog_trace_pending = true;
   }
 }
 
@@ -969,7 +969,7 @@ void task_running(void)
   bool run = false;
 
   fwd_flush();
-  if(jog_trace_count && millis() - jog_trace_since_ms >= JOG_TRACE_PERIOD_MS) trace_jog_flush();
+  if(jog_trace_pending && millis() - jog_trace_since_ms >= JOG_TRACE_PERIOD_MS) trace_jog_flush();
 
   // Messages from the BLE callback, in order. A key report goes to the
   // engine, which runs right after it (one key report per run, so that
