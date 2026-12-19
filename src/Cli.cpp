@@ -59,6 +59,11 @@ Cli::Cli(uint8_t history_depth, uint16_t cmd_max_len, CliCmdHandler* handler, co
   
   // Current cursor position
   _cur_x=_cur_y=0; 
+  _screen_w=_screen_h=0;
+  _cmd_x_start=_cmd_x=_cmd_x_end=0;
+  _cmd_y_start=_cmd_y=_cmd_y_end=0;
+  _shown_idx=0;
+  _connect_time=0;
 
   // Clear escape buffer
   memclr(_esc_buffer, sizeof(_esc_buffer));
@@ -130,6 +135,23 @@ void Cli::end()
 void Cli::reset()
 {
   _state = RESET;
+  _discardInput();
+}
+
+// What is waiting in the input, not more: a host that keeps sending must
+// not block the loop.
+void Cli::_discardInput()
+{
+  if(_io==nullptr) return;
+  int n = _io->available();
+  if(n<=0) return;
+  DBG_PRINTF("[CLI] %d bytes received before the banner, ignored:", n);
+  for(int t=0; t<n; ++t) {
+    int c = _io->read();
+    if(t<16) DBG_PRINTF(" %02X", c);
+    (void) c;
+  }
+  DBG_PRINTF("\n");
 }
 
 void Cli::update()
@@ -138,8 +160,18 @@ void Cli::update()
 
   if(_io==nullptr) return;
 
+  // Bytes received before the terminal was opened (other programs may
+  // probe the serial port) or while it opens are not for us.
   if(_state==RESET)
   {
+    _connect_time = millis();
+    _state = CONNECTING;
+  }
+
+  if(_state==CONNECTING)
+  {
+    _discardInput();
+    if(millis() - _connect_time < CLI_CONNECT_DELAY_MS) return;
     _clear();
     if(_banner!=nullptr) {
       _io->write(_banner, strlen(_banner));
@@ -156,6 +188,9 @@ void Cli::update()
     _screen_h= 0;
     _cur_x = 0;
     _cur_y = 0;
+    _cmd_x_start = _cmd_x = _cmd_x_end = 0;   // unknown until the terminal answers
+    _cmd_y_start = _cmd_y = _cmd_y_end = 0;
+    _shown_idx = 0;
     _io->printf("\033[G");        // Move cursor to left side.
     if(_prompt) _io->printf(_prompt);
     _io->printf("\033[s");        // save current position;
@@ -196,7 +231,7 @@ void Cli::update()
           case '\r':
           {
             _ignore_next_lf= c=='\r';
-            _setCursor(_cmd_x_end, _cmd_y_end);
+            if(_positionKnown()) _setCursor(_cmd_x_end, _cmd_y_end);
             _io->printf("\r\n"); _io->flush();
 
             _history_idx = 0;
@@ -237,7 +272,12 @@ void Cli::update()
             break;
           }
           default:
-            DBG_PRINTF("%02X ", c);
+            if(c=='\t') c= ' ';
+            if(c<0x20 || c>0x7E) {
+              // Commands are printable ASCII.
+              DBG_PRINTF("[CLI] ignored byte %02X\n", c);
+              break;
+            }
             if(_cmd_idx>=_CMD_MAX_LEN) break;
             // if(_cmd_len==0) {
             //   _cmd_x_start = _cmd_x = _cmd_x_end= _cur_x;
@@ -251,6 +291,7 @@ void Cli::update()
             _cmd[_cmd_idx++]=c;
             _cmd_len++;
             _io->printf("%s", &_cmd[_cmd_idx-1]); _io->flush();
+            _shown_idx = _cmd_len;
 
             _updateCursor();
         }
@@ -302,14 +343,14 @@ void Cli::update()
               _esc_param++; // TODO CHECK that we have a ';'
               x= strtoul(_esc_param, &_esc_param, 10);
             }
+            if(x==0 || y==0) break;     // not a position (F3 key on some terminals)
             if(_screen_w==0 && _screen_h==0) { 
               _screen_w=x; _screen_h=y; 
             } else { 
               _cmd_x_start = _cmd_x = _cmd_x_end= _cur_x = x;
               _cmd_y_start = _cmd_y = _cmd_y_end= _cur_y = y;
+              if(_cmd_len) _updateCursor();     // typed before the answer
             }
-
-            DBG_PRINTF("pos: %hu,%hu\n", x,y);
             break;
           }
           case 'A': // Cursor UP
@@ -331,12 +372,7 @@ void Cli::update()
             
             _cmd_len = strlen(_cmd);
             _cmd_idx = _cmd_len;
-            _updateCursor();
-            _setCursor(_cmd_x_start, _cmd_y_start);
-            _io->printf(_cmd);
-            _io->printf("\033[J");
-            _cmd_idx = _cmd_len;
-            //_updateCursor();
+            _showHistory();
             break;
           }
           case 'B': // Cursor DOWN
@@ -352,12 +388,7 @@ void Cli::update()
             
             _cmd_len = strlen(_cmd);
             _cmd_idx = _cmd_len;
-            _updateCursor();
-            _setCursor(_cmd_x_start, _cmd_y_start);
-            _io->printf(_cmd);
-            _io->printf("\033[J");
-            _cmd_idx = _cmd_len;
-            //_updateCursor();
+            _showHistory();
             break;
           }
           case 'C': // Cursor RIGHT
@@ -433,6 +464,7 @@ void Cli::_delete()
   --_cmd_len;
   _updateCursor();
   _io->printf("%s", &_cmd[_cmd_idx]); 
+  _shown_idx = _cmd_len;
   _io->printf("\033[J");
   _io->flush();
   _updateCursor();
@@ -446,6 +478,7 @@ void Cli::_backspace()
   --_cmd_len;
   _updateCursor();
   _io->printf("%s", &_cmd[_cmd_idx]); 
+  _shown_idx = _cmd_len;
   _io->printf("\033[J");
   _io->flush();
   _updateCursor();
@@ -457,8 +490,38 @@ void Cli::_updateCursor()
   _updateCursor(_cmd_idx);
 }
 
+// Shows the command line taken from the history, in place of the current one.
+void Cli::_showHistory()
+{
+  if(_positionKnown()) {
+    _updateCursor();      // scrolls if needed
+    _setCursor(_cmd_x_start, _cmd_y_start);
+  } else {
+    _moveCursor(0);
+  }
+  _io->printf("%s", _cmd);
+  _io->printf("\033[J");
+  _io->flush();
+  _shown_idx = _cmd_len;
+}
+
+// Moves the cursor from where it is, while the terminal has not given its
+// position (some never do). Right as long as the command fits on a line.
+void Cli::_moveCursor(uint16_t idx)
+{
+  if(idx>_shown_idx)      _io->printf("\033[%uC", idx-_shown_idx);
+  else if(idx<_shown_idx) _io->printf("\033[%uD", _shown_idx-idx);
+  _shown_idx = idx;
+}
+
 void Cli::_updateCursor(uint16_t idx)
 {
+  if(!_positionKnown()) {
+    _moveCursor(idx);
+    return;
+  }
+  _shown_idx = idx;
+
   uint16_t len = _cmd_len;
   if(idx>len) idx=len;
   if(idx<len) --len;

@@ -4,6 +4,7 @@
 
 #define DEFAULT_CLI_TIMEOUT_MS (1000) 
 #define ESCAPE_BUFFER_MAX_LEN (28)
+#define CLI_CONNECT_DELAY_MS  (100)   // input thrown away after a connection, before the banner
 
 class Cli;
 
@@ -27,7 +28,7 @@ public:
 
   bool begin(Stream* io);
   void end();
-  void reset();
+  void reset();     // no terminal: throws the input away, banner at the next update()
   void update();
 
 protected:
@@ -37,6 +38,10 @@ protected:
 
   void _updateCursor();
   void _updateCursor(uint16_t idx);
+  void _moveCursor(uint16_t idx);
+  bool _positionKnown() const { return _screen_w && _cmd_x_start; }
+  void _showHistory();
+  void _discardInput();
 
   void _delete();
   void _backspace();
@@ -45,6 +50,7 @@ protected:
   typedef enum { 
     ERROR=-1,
     RESET,
+    CONNECTING,
     INIT,
     IDLE,
     FINAL,
@@ -89,6 +95,9 @@ protected:
   
   uint16_t    _cmd_x_start, _cmd_x, _cmd_x_end;
   uint16_t    _cmd_y_start, _cmd_y, _cmd_y_end;
+  uint16_t    _shown_idx;     // Index in the command line of the terminal's cursor.
+
+  uint32_t    _connect_time;  // Start of the CONNECTING state (ms)
 
 };
 
