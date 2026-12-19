@@ -326,6 +326,18 @@ void config_init(void)
     if(!config_load()) config_load_defaults();
 }
 
+// A tool suspends the engine, writes the whole config, then resumes it.
+// When it is cut in between, what it wrote is incomplete: the saved config
+// is loaded again. Returns false when there was nothing to do.
+bool config_abort_write(void)
+{
+    if(!suspended) return false;
+    if(!config_load()) config_load_defaults();
+    suspended = false;
+    generation++;
+    return true;
+}
+
 uint32_t config_crc32(const uint8_t* buf, int len)
 {
     // Bitwise form of the table-driven crc32() of hid-remapper's

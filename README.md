@@ -67,7 +67,10 @@ commit in `platformio.ini`.
   The LED blinks once the bridge is ready.
 - **Clear bonds**: hold the user button during the first 2 seconds after
   boot (the LED flashes 4 times).
-- If the Speed Editor disconnects, the board resets and starts scanning again.
+- If the Speed Editor disconnects, the USB device disappears from the
+  computer and the board scans again, without a reset: the config changes
+  not saved yet and the stats are kept; the mappings start again from a
+  clean state (sticky layers off). The CLI terminal must be reopened.
 - If the firmware crashes or hangs, the board resets by itself after 60 s at
   most; the cause is traced on `Serial1`.
 

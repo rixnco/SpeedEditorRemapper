@@ -245,6 +245,9 @@ uint16_t config_handle_get(config_channel_t* ch, uint8_t* buffer, uint16_t reqle
 // SUSPEND / RESUME: while suspended, the remapping engine should
 // leave the inputs alone (not used yet).
 bool config_suspended(void);
+// Link with the host cut: if a tool was writing the config, loads the saved
+// one again and returns true. Changes that are complete are kept.
+bool config_abort_write(void);
 
 // Mapping table, in RAM only for now (CLEAR_MAPPING / ADD_MAPPING /
 // GET_MAPPING). Safe to call from any task.

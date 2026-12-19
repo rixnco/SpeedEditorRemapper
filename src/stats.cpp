@@ -35,6 +35,7 @@ static void print_stats(P& out, const char* prefix, const char* eol)
   out.printf("%sBLE interval: %u.%02u ms, slave latency %u, timeout %u ms (%u request%s)%s", prefix,
              (s.ble_interval * 125) / 100, (s.ble_interval * 125) % 100, s.ble_slave_latency,
              s.ble_sup_timeout * 10, s.ble_interval_requests, s.ble_interval_requests == 1 ? "" : "s", eol);
+  out.printf("%sBLE reconnections: %lu%s", prefix, (unsigned long) s.ble_reconnections, eol);
   if(s.latency_count)
   {
     out.printf("%sKey latency (BLE -> USB): min %lu us, avg %lu us, max %lu us, %lu reports%s", prefix,

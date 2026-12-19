@@ -62,6 +62,11 @@ class BLEClientHIDReportCharacteristic : public BLEClientCharacteristic
     bool hasReportRef() { return _report_ref_handle != BLE_GATT_HANDLE_INVALID; }
 
 
+    // To be called once disconnected: another peripheral may have other
+    // reports, or the same ones elsewhere.
+    void forgetReportRef() { _report_ref_handle = BLE_GATT_HANDLE_INVALID; _report_id = 0; _report_type = 0; }
+
+
     /*------------- Internal usage -------------*/
     virtual bool _acceptHandle(uint16_t handle);
 

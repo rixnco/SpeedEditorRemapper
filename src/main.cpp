@@ -227,6 +227,16 @@ static uint8_t rejected_peers_count = 0;
 static uint8_t rejected_peers_next = 0;
 static volatile bool rejecting_peer = false;
 
+// The link with the Speed Editor is lost: set by the Bluefruit callback
+// task, handled by the loop (link_lost_task()), which is the only one to
+// change the state then. The scanner is stopped meanwhile.
+static volatile bool link_lost = false;
+// The USB task is in usb_get_report_callback(), which may be waiting for
+// the Speed Editor.
+static volatile bool get_report_busy = false;
+// Longest wait for it once the link is lost, before resetting the MCU.
+#define GET_REPORT_WAIT_MS   5000
+
 // Address of the last peer we tried to connect to: still known when the
 // link is lost before the peer is rejected.
 static uint8_t current_peer[BLE_GAP_ADDR_LEN];
@@ -310,8 +320,6 @@ typedef enum {
   READY,
   ATTACHING,
   ATTACHED,
-  DETACHING,
-  DETACHED,
   AUTHENTICATED,
   RUNNING
 } state_t;
@@ -337,6 +345,7 @@ Cli cli(6,CLI_LINE_MAX_LEN,&cli_commands, "$ ",banner);
 
 void reset_mcu(uint32_t gpregret=0);
 void task_running(void);
+static void link_lost_task(void);
 static void set_report_task(uint32_t now);
 static void set_report_flush(void);
 static void ble_check_interval(uint32_t now);
@@ -526,14 +535,15 @@ void setup() {
   hidInfo.begin(&clientHid);
 
   /* Start Central Scanning
-   * - Enable auto scan if disconnected
+   * - No auto scan when disconnected: what is left of the connection
+   *   must be cleared first, see link_lost_task()
    * - Interval = 100 ms, window = 80 ms
    * - Don't use active scan
    * - Start(timeout) with timeout = 0 will scan forever (until connected)
    */
   Bluefruit.setEventCallback(ble_event_callback);      // connection attempt timeout
   Bluefruit.Scanner.setRxCallback(ble_scan_callback);
-  Bluefruit.Scanner.restartOnDisconnect(true);
+  Bluefruit.Scanner.restartOnDisconnect(false);
   Bluefruit.Scanner.setInterval(160, 80); // in unit of 0.625 ms
   Bluefruit.Scanner.filterUuid(BLEUuid(0x1812));   // only report HID service  
   Bluefruit.Scanner.useActiveScan(false);
@@ -563,6 +573,8 @@ void loop()
 {
   watchdog_task();
   DBG_TASK();
+
+  if(link_lost) link_lost_task();
 
   // The nRF USB driver enables the D+ pull-up by itself as soon as VBUS is
   // detected (USB_EVT_READY), i.e. right after boot, whatever we do in
@@ -609,21 +621,10 @@ void loop()
   {
   case SCANNING:
     break;
-  case DISCONNECTED:
-    DBG_INFO(USB, "Detaching...\n");
-    state = DETACHING;
-    break;
-  case DETACHING:
-    DBG_INFO(USB, "Detached...\n");
-    state = DETACHED;
-    break;
-  case DETACHED:
-    DBG_INFO(APP, "Resetting MCU...\n");
-    delay(500);
-    reset_mcu();
-    break;
   case READY:
   {
+    // Also the shortest time the device stays detached after a lost link:
+    // the host must see it leave.
     delay(500);
 
     // Resetting msg queue;
@@ -647,7 +648,8 @@ void loop()
       } else {
         DBG_ERROR(BLE_SED, "Authentication...FAILED\n");
       }
-    } while(retry>0 && !authenticated);
+    } while(retry>0 && !authenticated && !link_lost);
+    if(link_lost) break;
         
     if(serial_feature_report && serial_feature_report->read(SERIAL_NUMBER, SERIAL_NUMBER_LEN)==SERIAL_NUMBER_LEN) {
       DBG_INFO(BLE_SED, "SERIAL: %s\n", SERIAL_NUMBER);
@@ -696,12 +698,14 @@ void loop()
       }
     }
 
+    if(link_lost) break;       // nothing to show to the host
     if(TinyUSBDevice.attach()) {
       DBG_INFO(USB, "Attaching...OK\n");
     }
     else
     {
-      DBG_ERROR(USB, "Attaching...FAILED\n");
+      DBG_ERROR(USB, "Attaching...FAILED - resetting MCU\n");
+      reset_mcu();
     }
     state = ATTACHING;
     break;
@@ -738,6 +742,11 @@ void loop()
       DBG_DEBUG(BLE, "Enabling Batt notifications (report %d-%d)\n", batt_input_report->reportId(), batt_input_report->reportType());
       batt_input_report->enableNotify();
       delay(30);
+    }
+    {
+      static bool was_running = false;
+      if(was_running) g_stats.ble_reconnections++;
+      was_running = true;
     }
     DBG_INFO(APP, "All set - ready to go !!\n");
     delay(100);
@@ -833,17 +842,18 @@ static void trace_jog_flush(void)
   jog_trace_pending = false;
 }
 
+static uint16_t trace_last_keys[ENGINE_MAX_KEYS] = {0};
+
 // Report of the Speed Editor, once, when it leaves the queue
 static void trace_input(const hid_report_t* r)
 {
   if(APP_DEBUG_LEVEL_BLE_SED < DEBUG_LEVEL_DEBUG || r->type != 1) return;
   if(r->id == 4)
   {
-    static uint16_t last_keys[ENGINE_MAX_KEYS] = {0};
     uint16_t keys[ENGINE_MAX_KEYS] = {0};
     memcpy(keys, r->payload, min((size_t)r->len, sizeof(keys)));
-    if(memcmp(keys, last_keys, sizeof(keys)) == 0) return;
-    memcpy(last_keys, keys, sizeof(keys));
+    if(memcmp(keys, trace_last_keys, sizeof(keys)) == 0) return;
+    memcpy(trace_last_keys, keys, sizeof(keys));
     DBG_DEBUG(BLE_SED, "keys%s\n", trace_codes(keys, ENGINE_MAX_KEYS, 2));
   }
   else if(r->id == JOG_REPORT_ID && r->len >= 5)
@@ -1061,6 +1071,81 @@ void task_running(void)
   engine_run(now, &out);
   engine_delivered(send_engine_outputs(&out));
   led_set_overlay(out.led_mask, out.led_value, out.jog_led_mask, out.jog_led_value, out.layer_mask);
+}
+
+// Loop task, once the link with the Speed Editor is lost: detaches the USB
+// device, forgets everything about the connection and scans again. The
+// config, the stats and the rejected peers are kept. Resets the MCU when
+// this cannot be done properly.
+static void link_lost_task(void)
+{
+  // From now on the USB callbacks do not use the Speed Editor any more.
+  state = DISCONNECTED;
+  authenticated = false;
+  DBG_INFO(USB, "Detaching...\n");
+  TinyUSBDevice.detach();
+
+  // ... but one may be in progress
+  uint32_t start = millis();
+  while(get_report_busy)
+  {
+    if(millis() - start >= GET_REPORT_WAIT_MS)
+    {
+      DBG_ERROR(APP, "BLE request stuck - resetting MCU\n");
+      reset_mcu();
+    }
+    delay(1);
+  }
+
+  // Speed Editor
+  identity_feature_report = nullptr;
+  leds_output_report = nullptr;
+  jog_input_report = nullptr;
+  jog_mode_output_report = nullptr;
+  jog_led_output_report = nullptr;
+  key_input_report = nullptr;
+  unknown_feature_report = nullptr;
+  auth_feature_report = nullptr;
+  batt_input_report = nullptr;
+  batt_feature_report = nullptr;
+  serial_feature_report = nullptr;
+  for(auto chr : report_chrs) chr->forgetReportRef();
+  memset(SERIAL_NUMBER, 0, sizeof(SERIAL_NUMBER));
+  sed_reset();
+  g_stats.ble_interval = 0;             // connection state, not counters
+  g_stats.ble_interval_requests = 0;
+
+  // Reports on their way, in both directions
+  xQueueReset(msg_queue);
+  xQueueReset(set_report_queue);
+  fwd_has_pending = false;
+  fwd_delayed = false;
+  jog_trace_pending = false;
+  memset(trace_last_keys, 0, sizeof(trace_last_keys));
+
+  // Mappings: nothing held, no sticky, base layer. The host forgets what
+  // was pressed when the device leaves.
+  if(config_abort_write()) DBG_INFO(APP_CFG, "Config write interrupted, saved config loaded\n");
+  engine_init();
+  led_init();
+  memset(sent_se_keys, 0, sizeof(sent_se_keys));
+  memset(&sent_kbd_report, 0, sizeof(sent_kbd_report));
+  sent_mouse_buttons = 0;
+  memset(sent_consumer, 0, sizeof(sent_consumer));
+  pending_key_us = 0;
+
+  led_state = LED_STATE_OFF;
+  digitalWrite(LED_BUILTIN, led_state);
+
+  // Before the scan: a new connection may come, and be lost, at once.
+  link_lost = false;
+  state = SCANNING;
+  if(!Bluefruit.Scanner.start(0))
+  {
+    DBG_ERROR(BLE, "Scan not started - resetting MCU\n");
+    reset_mcu();
+  }
+  DBG_INFO(BLE, "Scanning...\n");
 }
 
 // Writes one queued set report, the GATT lock held. Returns false when
@@ -1366,7 +1451,16 @@ static void override_firmware(uint8_t* report, uint16_t len)
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
+static uint16_t get_report(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen);
 uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen)
+{
+  get_report_busy = true;      // before the state is checked
+  uint16_t len = get_report(report_id, report_type, buffer, reqlen);
+  get_report_busy = false;
+  return len;
+}
+
+static uint16_t get_report(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen)
 {
 
   DBG_TRACE(USB_HID, "getReport: %u - %u - %u \n", report_id, report_type, reqlen);
@@ -1399,7 +1493,7 @@ uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_typ
   }
   DBG_MORE(TRACE, USB_HID, "\n");
  
-  if(state!=RUNNING && report_id==6 && report_type==3 && buffer[0]==0x04 && buffer[1]==0x58 && buffer[2]==0x02)
+  if(state>=READY && state!=RUNNING && len>=3 && report_id==6 && report_type==3 && buffer[0]==0x04 && buffer[1]==0x58 && buffer[2]==0x02)
   {
     state = AUTHENTICATED;
   }
@@ -1569,13 +1663,12 @@ void ble_disconnect_callback(uint16_t conn_handle, uint8_t reason)
   discovery_started = false;
   if(rejecting_peer)
   {
-    // USB is not attached yet: no need to reset the MCU, the scanner
-    // restarts automatically (restartOnDisconnect).
+    // Rejected before anything was used: just scan again.
     rejecting_peer = false;
     state = SCANNING;
-    return;
+    if(Bluefruit.Scanner.start(0)) return;
   }
-  state = DISCONNECTED;
+  link_lost = true;            // see link_lost_task()
 }
 
 

@@ -124,6 +124,8 @@ typedef struct {
 // sed_set_build_id(), else the one of the device the captures come from.
 // Must match what DaVinci Resolve expects, otherwise it offers a firmware
 // update.
+#define SED_DEFAULT_BUILD_ID   0xb13612e5
+#define SED_FIRST_HANDLE       0x0004   // first value seen on a genuine device
 static char _sed_build_id[8+1] = "b13612e5";
 
 static const sed_property_t sed_properties[] = {
@@ -133,7 +135,7 @@ static const sed_property_t sed_properties[] = {
 
 #define SED_KEY_MAX 64
 static char _sed_key[SED_KEY_MAX+1];
-static uint16_t _sed_next_handle = 0x0004; // first value seen on a genuine device
+static uint16_t _sed_next_handle = SED_FIRST_HANDLE;
 static uint8_t _sed_key_buf[SED_KEY_MAX];
 
 static volatile uint8_t _sed_batt_level    = 100;
@@ -142,6 +144,14 @@ static volatile uint8_t _sed_batt_charging = 0;
 void sed_set_build_id(uint32_t build)
 {
   snprintf(_sed_build_id, sizeof(_sed_build_id), "%08lx", (unsigned long) build);
+}
+
+void sed_reset(void)
+{
+  sed_set_build_id(SED_DEFAULT_BUILD_ID);
+  sed_set_battery(0, 100);
+  _sed_next_handle = SED_FIRST_HANDLE;
+  _sed_key[0] = 0;
 }
 
 void sed_set_battery(uint8_t charging, uint8_t level)

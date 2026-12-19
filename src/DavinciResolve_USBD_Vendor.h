@@ -52,4 +52,8 @@ void sed_set_battery(uint8_t charging, uint8_t level);
 // digits. To be called before the USB device is attached.
 void sed_set_build_id(uint32_t build);
 
+// Back to the state after power on. To be called with the USB device
+// detached.
+void sed_reset(void);
+
 #endif // __DAVINCIRRESOLVE_USBD_VENDOR__

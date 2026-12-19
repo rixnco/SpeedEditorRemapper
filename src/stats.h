@@ -23,6 +23,8 @@ typedef struct {
   uint16_t ble_sup_timeout;
   uint8_t  ble_interval_requests;    // connection parameter requests sent
 
+  uint32_t ble_reconnections;        // links lost and back since the boot
+
   // Key report latency: BLE notification received -> first USB report
   // (keyboard or Speed Editor) sent because of it, in microseconds.
   uint32_t latency_count;
