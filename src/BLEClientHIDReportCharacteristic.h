@@ -50,15 +50,22 @@ class BLEClientHIDReportCharacteristic : public BLEClientCharacteristic
     virtual ~BLEClientHIDReportCharacteristic();
 
     /*------------- Report Ref -------------*/
-    uint8_t reportId() { _readReportRef(); return _report_id; }
-    uint8_t reportType() { _readReportRef(); return _report_type; }
+    // 0 until readReportRef() has succeeded
+    uint8_t reportId() { return _report_id; }
+    uint8_t reportType() { return _report_type; }
+
+    // Reads the ID and the type of the report from the peripheral, if not
+    // already known. Returns false when the read failed: it can be tried
+    // again.
+    bool readReportRef();
+    // False: the descriptor was not found, there is nothing to read.
+    bool hasReportRef() { return _report_ref_handle != BLE_GATT_HANDLE_INVALID; }
 
 
     /*------------- Internal usage -------------*/
     virtual bool _acceptHandle(uint16_t handle);
 
   protected:
-    void _readReportRef();
     virtual void _processDescriptor(ble_gattc_desc_t* pDesc);
 
   public:

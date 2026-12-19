@@ -49,16 +49,19 @@ BLEClientHIDReportCharacteristic::~BLEClientHIDReportCharacteristic()
 {
 }
 
-void BLEClientHIDReportCharacteristic::_readReportRef()
+bool BLEClientHIDReportCharacteristic::readReportRef()
 {
-  if(_report_ref_handle != BLE_GATT_HANDLE_INVALID && _report_type==0)
-  {
-    uint8_t buffer[2] = {0};
-    _read(_report_ref_handle, buffer, 2);
-    _report_id = buffer[0];
-    _report_type= buffer[1];
-    //delay(10);
-  }
+  if(_report_type != 0) return true;
+  if(!hasReportRef()) return false;
+
+  // 2 bytes are expected, but _read() computes its timeout from the size
+  // of the buffer: 100 ms for 2 bytes, 400 ms for 64. It still returns as
+  // soon as the response is there.
+  uint8_t buffer[64] = {0};
+  if(_read(_report_ref_handle, buffer, sizeof(buffer)) < 2) return false;
+  _report_id = buffer[0];
+  _report_type= buffer[1];
+  return _report_type != 0;
 }
 
 bool BLEClientHIDReportCharacteristic::_acceptHandle(uint16_t handle)

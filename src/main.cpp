@@ -203,9 +203,12 @@ void ble_reportCallback(BLEClientCharacteristic* chr, uint8_t* data, uint16_t le
 // Only the DaVinci Resolve Speed Editor is accepted as peripheral.
 #define SED_VID 0x1EDB
 #define SED_PID 0xDA0E
-// Attempts to read the PNP ID on one connection
-#define PNP_ID_MAX_READS      3
-#define PNP_ID_READ_RETRY_MS  50
+// A read that failed during the discovery is tried again for this long:
+// after a timeout the SoftDevice refuses any other read until the late
+// response has come.
+#define READ_RETRY_MAX_MS     3000
+#define READ_RETRY_DELAY_MS   50
+#define READ_SLOW_MS          100    // traced above this
 
 // Peers the scanner must not connect to: for good (until the next MCU
 // reset) when they are not a Speed Editor, for PEER_RETRY_DELAY_MS when
@@ -234,6 +237,7 @@ static uint8_t current_peer[BLE_GAP_ADDR_LEN];
 
 static bool is_rejected_peer(const uint8_t* addr);
 static void reject_peer(uint16_t conn_handle, bool for_good);
+static bool read_retry_wait(uint16_t conn_handle, uint32_t since_ms);
 static void ble_event_callback(ble_evt_t* evt);
 
 // For the traces
@@ -1136,6 +1140,17 @@ static bool led_write(uint8_t report_id, const uint8_t* data, uint16_t len)
 // fires both). Run it only once per connection.
 static volatile bool discovery_started = false;
 
+// To be called after a failed read: waits before the next attempt.
+// Returns false to give up: since_ms (the first attempt) is too old or
+// the link is lost.
+static bool read_retry_wait(uint16_t conn_handle, uint32_t since_ms)
+{
+  if(millis() - since_ms >= READ_RETRY_MAX_MS) return false;
+  delay(READ_RETRY_DELAY_MS);
+  BLEConnection* conn = Bluefruit.Connection(conn_handle);
+  return conn && conn->connected();
+}
+
 void ble_discovery(uint16_t conn_handle)
 {
   if(discovery_started)
@@ -1152,18 +1167,19 @@ void ble_discovery(uint16_t conn_handle)
     DBG_DEBUG(BLE, "Device Information Service...FOUND\n");
     char buffer[64+1];
     
-    uint16_t count = 0;
-    for(uint8_t t=1; t<=PNP_ID_MAX_READS && count<5; ++t)
+    uint16_t count;
+    uint32_t since = millis();
+    bool retried = false;
+    while(true)
     {
-      if(t>1)
-      {
-        BLEConnection* conn = Bluefruit.Connection(conn_handle);
-        if(!conn || !conn->connected()) break;       // link lost
-        DBG_INFO(BLE_DIS, "PNP_ID not read, trying again (%u/%u)\n", t, PNP_ID_MAX_READS);
-        delay(PNP_ID_READ_RETRY_MS);
-      }
       memset(buffer, 0, sizeof(buffer));
       count = clientDis.getChars(UUID16_CHR_PNP_ID, buffer, sizeof(buffer));
+      if(count>=5 || !read_retry_wait(conn_handle, since)) break;
+      retried = true;
+    }
+    if(count>=5 && retried)
+    {
+      DBG_INFO(BLE_DIS, "PNP_ID read after %lu ms\n", (unsigned long)(millis() - since));
     }
     if(count>=5)
     {
@@ -1225,12 +1241,24 @@ void ble_discovery(uint16_t conn_handle)
     DBG_DEBUG(BLE_HID, "Found %d characteristics\n", count);
     DBG_DEBUG(BLE_HID, "-HIDInfo\n");
     DBG_DEBUG(BLE_HID, "-HIDReportMap\n");
+    uint32_t refs_since = millis();
     for(int t=0; t<11; ++t)
     {
       if(chrs[t]->discovered())
       {
         delay(10); // Needed to give some time to the stack to finilized its internal processing.
         BLEClientHIDReportCharacteristic* pchr= (BLEClientHIDReportCharacteristic*)chrs[t];
+        if(pchr->hasReportRef())
+        {
+          uint32_t since = millis();
+          bool ok;
+          // The time limit is for all the reports together
+          while(!(ok = pchr->readReportRef()) && read_retry_wait(conn_handle, refs_since)) {}
+          uint32_t elapsed = millis() - since;
+          if(!ok) DBG_ERROR(BLE_HID, "report [%d] not read in %lu ms\n", t, (unsigned long)elapsed);
+          else if(elapsed > READ_SLOW_MS) DBG_INFO(BLE_HID, "report [%d] read after %lu ms\n", t, (unsigned long)elapsed);
+        }
+        else DBG_ERROR(BLE_HID, "report [%d]: no report reference found\n", t);
         DBG_DEBUG(BLE_HID, "-HIDReport[%d]: %d - %d\n", t, pchr->reportId(), pchr->reportType());
         if(pchr->reportId()==1 && pchr->reportType()==3) identity_feature_report= pchr;
         if(pchr->reportId()==2 && pchr->reportType()==2) leds_output_report= pchr;
