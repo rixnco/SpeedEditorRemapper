@@ -17,6 +17,14 @@
 #endif
 
 
+// Debug traces of the CLI: commands received, input ignored.
+//   0: no (default)
+//   1: yes, on the port selected by APP_DEBUG_PORT
+#ifndef APP_CLI_TRACE
+#define APP_CLI_TRACE 0
+#endif
+
+
 // USB CDC serial port (Serial).
 //   1: declared (default), needed by the CLI and by APP_DEBUG_PORT=1
 //   0: not declared, the USB device only exposes the Speed Editor

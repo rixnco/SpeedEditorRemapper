@@ -74,6 +74,7 @@ with `-D<OPTION>=<value>` in `build_flags` of `platformio.ini`:
 | Option | Values |
 |---|---|
 | `APP_CLI_ENABLED` | `1` (default): command line interface on the USB CDC serial port. `0`: no CLI. |
+| `APP_CLI_TRACE` | `0` (default): no traces from the CLI. `1`: the commands received and the input ignored are printed in the debug traces (`APP_DEBUG_PORT`). |
 | `APP_USB_CDC_ENABLED` | `1` (default): the USB device also exposes a CDC serial port. `0`: no serial port, only the Speed Editor interfaces and the keyboard (needs `APP_CLI_ENABLED=0` and `APP_DEBUG_PORT` other than `1`). |
 | `APP_DEBUG_PORT` | `2` (default): debug traces on the hardware UART `Serial1`, 115200 baud. `1`: on the USB CDC port `Serial` (needs `APP_USB_CDC_ENABLED=1` and `APP_CLI_ENABLED=0`). `0`: no traces. |
 | `CFG_LOGGER` | Adafruit core option that selects where `printf()` goes: `1` = `Serial1`, `0` = `Serial`. Keep it consistent with `APP_DEBUG_PORT`. |

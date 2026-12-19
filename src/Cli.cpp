@@ -2,6 +2,9 @@
 #include "Cli.h"
 #include "debug.h"
 
+// Traces of the console itself (commands, ignored input), see config.h.
+#define CLI_TRACE(...)  do { if(APP_CLI_TRACE) DBG_PRINTF(__VA_ARGS__); } while(0)
+
 
 Cli::Cli(uint8_t history_depth, uint16_t cmd_max_len, CliCmdHandler* handler, const char* prompt, const char* banner) :
   _io(nullptr),
@@ -145,13 +148,13 @@ void Cli::_discardInput()
   if(_io==nullptr) return;
   int n = _io->available();
   if(n<=0) return;
-  DBG_PRINTF("[CLI] %d bytes received before the banner, ignored:", n);
+  CLI_TRACE("[CLI] %d bytes received before the banner, ignored:", n);
   for(int t=0; t<n; ++t) {
     int c = _io->read();
-    if(t<16) DBG_PRINTF(" %02X", c);
+    if(t<16) CLI_TRACE(" %02X", c);
     (void) c;
   }
-  DBG_PRINTF("\n");
+  CLI_TRACE("\n");
 }
 
 void Cli::update()
@@ -252,7 +255,7 @@ void Cli::update()
             while(_cmd_len && isSpace(*cmd)) { *cmd=0; ++cmd; --_cmd_len; }
             if(_cmd_len==0) break;
 
-            DBG_PRINTF("\ncmd: '%s'\n", cmd);
+            CLI_TRACE("\ncmd: '%s'\n", cmd);
 
             // PROCESS COMMAND
             if(_handler) _handler->process(cmd, _io, this);
@@ -273,7 +276,7 @@ void Cli::update()
             if(c=='\t') c= ' ';
             if(c<0x20 || c>0x7E) {
               // Commands are printable ASCII.
-              DBG_PRINTF("[CLI] ignored byte %02X\n", c);
+              CLI_TRACE("[CLI] ignored byte %02X\n", c);
               break;
             }
             if(_cmd_idx>=_CMD_MAX_LEN) break;
@@ -397,8 +400,7 @@ void Cli::update()
                 _updateCursor();
                 break;
               default:
-                DBG_PRINTF("\n<ESC>%s ", &_esc_buffer[1]);
-                DBG_FLUSH();
+                CLI_TRACE("\n<ESC>%s ", &_esc_buffer[1]);
                 break;
             }
 
@@ -416,8 +418,7 @@ void Cli::update()
           default:
             // Not implemented yet - or not supported
             _io->printf(_esc_buffer); _io->flush();
-            DBG_PRINTF("\n<ESC>%s ", &_esc_buffer[1]);
-            DBG_FLUSH();
+            CLI_TRACE("\n<ESC>%s ", &_esc_buffer[1]);
             
             break;
         }
