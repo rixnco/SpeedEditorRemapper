@@ -130,7 +130,7 @@ def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="print the 'cfg <hex>' CLI commands instead of sending them",
+        help="print the 'raw <hex>' CLI commands instead of sending them",
     )
     parser.add_argument(
         "--layout",

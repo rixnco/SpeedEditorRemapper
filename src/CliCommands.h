@@ -16,7 +16,7 @@
 //--------------------------------------------------------
 
 #define CLI_MAX_COMMANDS  16
-#define CLI_MAX_ARGS      16
+#define CLI_MAX_ARGS      40
 #define CLI_LINE_MAX_LEN  255
 
 // Returns 0 on success, anything else on error (the registry

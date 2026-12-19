@@ -27,7 +27,7 @@
 # Differences: the device is found by its config collection (usage page
 # 0xFF00, usage 0x30) whatever its VID/PID, our CONFIG_VERSION and command
 # subset, mappings without hub ports (15 bytes), and a serial transport that sends the same packets through the
-# firmware's "cfg <hex>" CLI command.
+# firmware's "raw <hex>" CLI command.
 
 import binascii
 import itertools
@@ -172,7 +172,7 @@ class HidTransport:
 
 
 class SerialTransport:
-    """The same packets, through the firmware CLI: "cfg <hex>" sends a
+    """The same packets, through the firmware CLI: "raw <hex>" sends a
     packet and prints the answer as "< <hex>"."""
 
     def __init__(self, port, timeout=3.0):
@@ -191,7 +191,7 @@ class SerialTransport:
 
     def _exchange(self, packet):
         self.port.reset_input_buffer()
-        self.port.write(b"cfg " + packet.hex().encode() + b"\r\n")
+        self.port.write(b"raw " + packet.hex().encode() + b"\r\n")
         deadline = time.monotonic() + self.timeout
         buffer = b""
         while time.monotonic() < deadline:
@@ -224,13 +224,13 @@ class SerialTransport:
 
 
 class DryRunTransport:
-    """Prints the "cfg <hex>" lines instead of sending them."""
+    """Prints the "raw <hex>" lines instead of sending them."""
 
     def __init__(self, out=sys.stdout):
         self.out = out
 
     def send(self, packet):
-        print("cfg " + packet.hex(), file=self.out)
+        print("raw " + packet.hex(), file=self.out)
 
     def request(self, packet):
         raise Exception("--dry-run can't read from the device")

@@ -33,11 +33,11 @@ the config to flash (`/config.bin`, loaded at boot) and resumes.
 Options:
 
 - `--serial COM5`: send the same packets through the firmware CLI's
-  `cfg <hex>` command on the CDC serial port, instead of USB HID. Close
+  `raw <hex>` command on the CDC serial port, instead of USB HID. Close
   any serial terminal on that port first.
 - `--no-persist` (set_config): don't save to flash; the config is lost at
   the next reboot.
-- `--dry-run` (set_config): print the `cfg <hex>` lines instead of sending
+- `--dry-run` (set_config): print the `raw <hex>` lines instead of sending
   them. They can be pasted in the CLI.
 - `--layout us|fr`: keyboard layout of the key names (see below).
   set_config: overrides the file's `kbd_layout`; get_config: names of the

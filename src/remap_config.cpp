@@ -77,18 +77,70 @@ static bool add_mapping(const mapping_config11_t* mapping)
 
 static void clear_macros(void);
 
-void config_clear(void)
+void config_clear_mappings(void)
 {
     clear_mappings();
+}
+
+void config_clear_macros(void)
+{
     clear_macros();
+}
+
+void config_reset_settings(void)
+{
     config_settings_t s;
     config_default_settings(&s);
     config_set_settings(&s);
 }
 
-bool config_add_mapping(const mapping_config11_t* mapping)
+void config_clear(void)
 {
-    return add_mapping(mapping);
+    clear_mappings();
+    clear_macros();
+    config_reset_settings();
+}
+
+bool config_insert_mapping(uint16_t index, const mapping_config11_t* mapping)
+{
+    bool ok = false;
+    taskENTER_CRITICAL();
+    if(index <= mapping_count && mapping_count < CONFIG_MAX_MAPPINGS)
+    {
+        memmove(&mappings[index + 1], &mappings[index],
+                (mapping_count - index) * sizeof(mapping_config11_t));
+        mappings[index] = *mapping;
+        mapping_count++;
+        generation++;
+        ok = true;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
+}
+
+bool config_move_mapping(uint16_t from, uint16_t to)
+{
+    bool ok = false;
+    taskENTER_CRITICAL();
+    if(from < mapping_count && to < mapping_count)
+    {
+        mapping_config11_t m = mappings[from];
+        if(from < to)
+        {
+            memmove(&mappings[from], &mappings[from + 1],
+                    (to - from) * sizeof(mapping_config11_t));
+        }
+        else
+        {
+            memmove(&mappings[to + 1], &mappings[to],
+                    (from - to) * sizeof(mapping_config11_t));
+        }
+        mappings[to] = m;
+        generation++;
+        ok = true;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
 }
 
 bool config_set_mapping(uint16_t index, const mapping_config11_t* mapping)
@@ -253,11 +305,7 @@ void config_default_settings(config_settings_t* s)
 
 void config_load_defaults(void)
 {
-    clear_mappings();
-    clear_macros();
-    config_settings_t s;
-    config_default_settings(&s);
-    config_set_settings(&s);
+    config_clear();
     for(uint8_t n = 0; n < 9; n++)
     {
         uint32_t cam = USAGE_PAGE_SE_KEY | (0x33 + n);     // KEY_SE_CAM1..9

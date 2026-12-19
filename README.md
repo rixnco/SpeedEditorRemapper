@@ -92,31 +92,44 @@ Traces sent to the USB serial port before a terminal opens it are lost.
 ## Command line
 
 With `APP_CLI_ENABLED=1`, a command line runs on the USB serial port
-(115200 baud, any terminal); `help` lists the commands. The `cfg`
-commands edit the remapping config:
+(115200 baud, any terminal). `help` lists the commands, and
+`<command> help` details one. These edit the remapping config:
 
 | Command | Action |
 |---|---|
-| `cfg show` | settings, mappings (numbered) and macros |
-| `cfg set <name>=<value> ...` | change settings (the others are kept): `key_passthrough` / `jog_passthrough` (layers where unmapped keys / the jog wheel go to Resolve), `tap_hold` and `double_tap` (ms), `macro_step` (ms per macro step), `cam_blink` and `exclusive` (sticky layers): `on` / `off`. All or nothing: an invalid value changes nothing. |
-| `cfg clear` | empty config: no mapping, no macro, default settings (the saved config is kept) |
-| `cfg map add <input> <output> <layers> <scaling> <flags>` | append a mapping. The 5 fields are required; an empty one (written with commas: `a,b,,,`) takes its default. Input and output: hex usages (`0xFF020033`). Layers: `0`..`9` separated by `\|` (default `0`). Scaling: decimal (default `1`). Flags: `s` sticky, `t` tap, `d` double tap, `h` hold, separated by `\|` (default none). |
-| `cfg map set <index> <input> <output> <layers> <scaling> <flags>` | change a mapping (index from `cfg show`); an empty field keeps its value: `cfg map set 3,,,0\|2,,` only changes the layers |
-| `cfg map rm <index>` | remove a mapping; the next ones move up |
-| `cfg macro <n> <step> <step> ...` | set macro `n` (1..32): each step is hex usages pressed together, separated by `\|`; `-` is an empty step (a pause); 32 items max, step separators included. A mapping plays it with the output `0xFFF200nn` (`nn` = `n` in hex). |
-| `cfg macro <n> -` | clear macro `n` |
-| `cfg defaults` | built-in config |
-| `cfg save` / `cfg erase` | save the config to flash / remove the saved config |
-| `cfg <hex>` | send a raw config protocol packet |
+| `cfg` or `cfg show` | show the settings, mappings and macros |
+| `cfg clear [all\|map\|macro\|set]` | clear everything (default), the mappings, the macros, or put the settings back to their defaults (the saved config is kept) |
+| `cfg save` / `cfg load` | save the config to flash / reload the saved config |
+| `cfg defaults` | reload the built-in config |
+| `cfg erase` | remove the saved config |
+| `map` | list the mappings, with their index |
+| `map <index>` | show a mapping |
+| `map <index> <in> <out> <layers> <scaling> <flags>` | change a mapping; an empty field keeps its value: `map 3,,,0\|2,,` only changes the layers |
+| `map add <in> <out> <layers> <scaling> <flags>` | add a mapping at the end |
+| `map ins <index> <in> <out> <layers> <scaling> <flags>` | insert a mapping at `index`; the next ones move down |
+| `map mv <from> <to>` | move a mapping to index `to` |
+| `map rm <index>` | remove a mapping; the next ones move up |
+| `macro` / `macro <n>` | list the macros / show macro `n` (1..32) |
+| `macro <n> <step> <step> ...` | set macro `n`: each step is hex usages pressed together, separated by `\|`; `-` is an empty step (a pause); 32 items max, step separators included. A mapping plays it with the output `0xFFF200nn` (`nn` = `n` in hex). |
+| `macro rm <n>` | clear macro `n` |
+| `set` | show the settings |
+| `set <name>=<value> ...` | change settings (the others are kept): `key_passthrough` / `jog_passthrough` (layers where unmapped keys / the jog wheel go to Resolve), `tap_hold` and `double_tap` (ms), `macro_step` (ms per macro step), `cam_blink` and `exclusive` (sticky layers): `on` / `off`. All or nothing: an invalid value changes nothing. |
+| `raw <hex>` | send a raw config protocol packet |
 
-Fields are separated by spaces or commas, `-` stands for no layer / no
-flag. For example `cfg map add 0xFF020033 0x0007041E 0 1 t` sends Alt+1 on a
-tap of CAM1, `cfg macro 1 0x00070106 0x00070119` makes macro 1 Ctrl+C
-then Ctrl+V, and `cfg set tap_hold=180 exclusive=off` changes two
-settings. `cfg show` prints settings, layers, flags and macros the same
-way (`key_passthrough=0|2`, `t|h`, `macro 1 0x00070106 0x00070119`), so
-its lines can be typed back. Changes
-are used at once, and lost at reboot unless saved with `cfg save`.
+The 5 fields of a mapping are always required. `in` and `out` are hex
+usages (`0xFF020033`); `layers` is `0`..`9` separated by `|`; `scaling` is
+decimal; `flags` are `s` sticky, `t` tap, `d` double tap and `h` hold,
+separated by `|`. `-` stands for no layer / no flag. With `map add` and
+`map ins`, an empty `layers`, `scaling` or `flags` (written with commas:
+`a,b,,,`) takes its default: `0`, `1` and none.
+
+Fields are separated by spaces or commas. For example
+`map add 0xFF020033 0x0007041E 0 1 t` sends Alt+1 on a tap of CAM1,
+`macro 1 0x00070106 0x00070119` makes macro 1 Ctrl+C then Ctrl+V, and
+`set tap_hold=180 exclusive=off` changes two settings. The mappings,
+macros and settings are printed the way the commands take them, so a line
+can be typed back. Changes are used at once, and lost at reboot unless
+saved with `cfg save`.
 
 ## Repository layout
 

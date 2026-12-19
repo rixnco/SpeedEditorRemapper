@@ -251,12 +251,17 @@ bool config_suspended(void);
 uint16_t config_mapping_count(void);
 bool config_get_mapping(uint16_t index, mapping_config11_t* mapping);
 
-// Editing of the config from the CLI (cfg clear / add / rm), in RAM:
-// the saved config is not changed (cfg save does it).
-// Empty config: no mapping, no macro, default settings.
-void config_clear(void);
-// Appends a mapping; false when the table is full.
-bool config_add_mapping(const mapping_config11_t* mapping);
+// Editing of the config from the CLI (cfg clear, map, macro, set), in
+// RAM: the saved config is not changed (cfg save does it).
+void config_clear_mappings(void);
+void config_clear_macros(void);
+void config_reset_settings(void);     // default settings
+void config_clear(void);              // the three above
+// Inserts a mapping at index (0..count), the next ones move down; false
+// if out of range or when the table is full.
+bool config_insert_mapping(uint16_t index, const mapping_config11_t* mapping);
+// Moves a mapping: it ends up at index to. False if out of range.
+bool config_move_mapping(uint16_t from, uint16_t to);
 // Removes mapping index, the next ones move up; false if out of range.
 bool config_remove_mapping(uint16_t index);
 // Replaces mapping index; false if out of range.
