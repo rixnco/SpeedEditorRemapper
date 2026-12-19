@@ -1222,12 +1222,12 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
     const { x, y, d } = SPEED_EDITOR_WHEEL;
     if (!leds && JOG_WHEEL_USAGE in usages[source_or_target]) {
         // Input dialog: the wheel is "Jog wheel", with two curved buttons
-        // along its edge for "Jog wheel -" (counter-clockwise, left) and
-        // "Jog wheel +" (clockwise, right).
+        // along its edge for "Jog wheel +" (clockwise, left) and
+        // "Jog wheel -" (counter-clockwise, right).
         const wheel = visual_key(JOG_WHEEL_USAGE, 'Jog wheel', 'Jog wheel (' + JOG_WHEEL_USAGE + ')', true);
         wheel.classList.add('round');
         place_key(board, wheel, x - d / 2, y - d / 2, d, d);
-        for (const [usage, side] of [[JOG_CCW_USAGE, -1], [JOG_CW_USAGE, 1]]) {
+        for (const [usage, side] of [[JOG_CW_USAGE, -1], [JOG_CCW_USAGE, 1]]) {
             const known = usage in usages[source_or_target];
             const name = known ? usages[source_or_target][usage]['name'] : usage;
             const button = visual_key(usage, '', name + ' (' + usage + ')', known);
@@ -1249,11 +1249,11 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
 
 // Bean-shaped button: an arc along the edge of the wheel, drawn as a thick
 // line with round ends, with an arrow that follows it. Seen from above,
-// both turns go down on their side of the wheel: counter-clockwise on the
-// left, clockwise on the right. The wheel is 100 x 100; side: -1 left, 1
-// right.
+// both turns go up on their side of the wheel: clockwise on the left,
+// counter-clockwise on the right. The wheel is 100 x 100; side: -1 left,
+// 1 right.
 function draw_jog_turn(button, side) {
-    const radius = 37;
+    const radius = 39;
     // Point of the wheel at this distance from its centre; angle in
     // degrees from the horizontal, positive downwards.
     const point = (angle, r = radius) => {
@@ -1267,8 +1267,8 @@ function draw_jog_turn(button, side) {
     for (const [name, d] of [
         ['edge', arc(-42, 42)],
         ['face', arc(-42, 42)],
-        ['arrow', arc(-26, 16)],
-        ['arrow_head', `M ${point(14, radius - 6)} L ${point(29)} L ${point(14, radius + 6)} Z`],
+        ['arrow', arc(-14, 25)],
+        ['arrow_head', `M ${point(-12, radius - 5)} L ${point(-25)} L ${point(-12, radius + 5)} Z`],
     ]) {
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('class', name);
