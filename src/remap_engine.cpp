@@ -263,7 +263,7 @@ static void reload_config(void)
 // A mapping that acts, and the gesture that started it.
 static void trace_gesture(uint16_t code, const char* gesture, uint16_t mapping)
 {
-  DBG_DEBUG(APP_MAP, "key %02X: %s -> #%u 0x%08lX\n", code, gesture, mapping,
+  DBG_DEBUG(APP_MAP, "sed %02X: %s -> #%u 0x%08lX\n", code, gesture, mapping,
              (unsigned long) snapshot[mapping].target_usage);
 }
 
@@ -501,14 +501,14 @@ static void press_key(uint16_t code, uint32_t now)
     }
     else
     {
-      DBG_ERROR(APP_MAP, "key %02X: more than %d mappings, ignored 0x%08lX\n",
+      DBG_ERROR(APP_MAP, "sed %02X: more than %d mappings, ignored 0x%08lX\n",
                  code, ENGINE_MAX_TARGETS_PER_KEY, (unsigned long) m->target_usage);
     }
   }
 
   k->passthrough = (layer_state_mask & passthrough_mask & ~mapped_layers) != 0;
-  if(k->passthrough) DBG_DEBUG(APP_MAP, "key %02X: to Resolve\n", code);
-  else if(!used)     DBG_DEBUG(APP_MAP, "key %02X: ignored\n", code);
+  if(k->passthrough) DBG_DEBUG(APP_MAP, "sed %02X: to Resolve\n", code);
+  else if(!used)     DBG_DEBUG(APP_MAP, "sed %02X: ignored\n", code);
 }
 
 static void release_key(const held_key_t* k, uint32_t now)
