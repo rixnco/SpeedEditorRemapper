@@ -35,10 +35,19 @@
             background: #ff4d4d; margin-bottom: 2px; flex: none; }
         .visual_key.round { border-radius: 50%; }
         button.visual_key.round.used::after { top: 6%; right: 50%; transform: translateX(50%); }
-        button.visual_key.jog_turn:not(.selected) { background: #0a58ca; }
-        button.visual_key.jog_turn { box-shadow: 0 0 0 2px #fff; }
-        button.visual_key.jog_turn.selected { box-shadow: 0 0 0 2px #212529; }
-        .visual_se .visual_key.jog_turn { font-size: calc(var(--u) * 0.42); font-weight: 400; }
+        /* Jog wheel - / +: curved buttons drawn in an SVG as large as the wheel; only the drawing is clickable. */
+        .visual_se .visual_key.jog_turn { background: none; box-shadow: none; outline: none; padding: 0; pointer-events: none; }
+        .jog_turn svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .jog_turn path { fill: none; stroke-linecap: round; }
+        .jog_turn .edge { stroke: #fff; stroke-width: 22; }
+        .jog_turn .face { stroke: #e9ecef; stroke-width: 19; }
+        .jog_turn text { fill: #adb5bd; font-size: 17px; font-weight: 400; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+        button.jog_turn .face { stroke: #0a58ca; pointer-events: stroke; cursor: pointer; }
+        button.jog_turn text { fill: #fff; }
+        button.jog_turn:hover .face { stroke: #084298; }
+        button.jog_turn.selected .face { stroke: #fd7e14; }
+        button.jog_turn.selected .edge, button.jog_turn:focus-visible .edge { stroke: #212529; }
+        .visual_se button.visual_key.jog_turn.used::after { top: 25%; right: auto; left: var(--dot-x); transform: translate(-50%, -50%); }
         .visual_wheel { position: absolute; border-radius: 50%; background: #e9ecef; color: #adb5bd;
             display: flex; align-items: center; justify-content: center; font-size: 11px; }
     </style>
@@ -364,7 +373,7 @@
                     </ul>
                     <div class="usage_view" data-view="se">
                         <div class="visual_scroll"><div class="visual_board visual_se"></div></div>
-                        <small class="text-muted">Jog wheel (the big circle): its movement, to a mouse axis (Scale = units per step, a step being about 1/32 turn). &#8635; / &#8634; ("Jog wheel +" / "-"): the clockwise / counter-clockwise movement only; to a key, a mouse button or a media key, one press per step (times Scale). While a jog mapping applies, the wheel is not sent to Resolve.</small>
+                        <small class="text-muted">Jog wheel (the big circle): its movement, to a mouse axis (Scale = units per step, a step being about 1/32 turn). The curved buttons &#8635; / &#8634; ("Jog wheel +" / "-"): the clockwise / counter-clockwise movement only; to a key, a mouse button or a media key, one press per step (times Scale). While a jog mapping applies, the wheel is not sent to Resolve.</small>
                     </div>
                     <div class="usage_view" data-view="layers">
                         <div class="visual_scroll"><div class="visual_board visual_layers"></div></div>

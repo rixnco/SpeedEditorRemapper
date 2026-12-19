@@ -1221,20 +1221,20 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
     }
     const { x, y, d } = SPEED_EDITOR_WHEEL;
     if (!leds && JOG_WHEEL_USAGE in usages[source_or_target]) {
-        // Input dialog: the wheel is "Jog wheel", with two small round
-        // buttons on it for "Jog wheel -" (counter-clockwise) and
-        // "Jog wheel +" (clockwise).
+        // Input dialog: the wheel is "Jog wheel", with two curved buttons
+        // along its edge for "Jog wheel -" (counter-clockwise, left) and
+        // "Jog wheel +" (clockwise, right).
         const wheel = visual_key(JOG_WHEEL_USAGE, 'Jog wheel', 'Jog wheel (' + JOG_WHEEL_USAGE + ')', true);
         wheel.classList.add('round');
-        wheel.style.paddingBottom = units(0.9);
         place_key(board, wheel, x - d / 2, y - d / 2, d, d);
-        const turn = 0.75;
-        for (const [usage, label, dx] of [[JOG_CCW_USAGE, '\u21ba', -0.55], [JOG_CW_USAGE, '\u21bb', 0.55]]) {
+        for (const [usage, label, side] of [[JOG_CCW_USAGE, '\u21ba', -1], [JOG_CW_USAGE, '\u21bb', 1]]) {
             const known = usage in usages[source_or_target];
             const name = known ? usages[source_or_target][usage]['name'] : usage;
-            const button = visual_key(usage, label, name + ' (' + usage + ')', known);
-            button.classList.add('round', 'jog_turn');
-            place_key(board, button, x + dx - turn / 2, y + 0.45, turn, turn);
+            const button = visual_key(usage, '', name + ' (' + usage + ')', known);
+            button.setAttribute('aria-label', name);
+            button.classList.add('jog_turn');
+            draw_jog_turn(button, label, side);
+            place_key(board, button, x - d / 2, y - d / 2, d, d);
         }
         return;
     }
@@ -1245,6 +1245,31 @@ function setup_speed_editor_view(modal_element, source_or_target, leds) {
     wheel.style.top = units(y - d / 2);
     wheel.style.width = wheel.style.height = units(d);
     board.appendChild(wheel);
+}
+
+// Bean-shaped button: an arc along the edge of the wheel, drawn as a thick
+// line with round ends. The wheel is 100 x 100; side: -1 left, 1 right.
+function draw_jog_turn(button, label, side) {
+    const radius = 37;
+    const angle = 42 * Math.PI / 180;                   // half of the arc
+    const end_x = 50 + side * radius * Math.cos(angle);
+    const dy = radius * Math.sin(angle);
+    const svg_element = (name, attributes) => {
+        const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+        for (const [key, value] of Object.entries(attributes)) {
+            element.setAttribute(key, value);
+        }
+        return element;
+    };
+    const svg = svg_element('svg', { 'viewBox': '0 0 100 100', 'aria-hidden': 'true' });
+    const d = `M ${end_x} ${50 - dy} A ${radius} ${radius} 0 0 ${side > 0 ? 1 : 0} ${end_x} ${50 + dy}`;
+    svg.appendChild(svg_element('path', { 'class': 'edge', 'd': d }));
+    svg.appendChild(svg_element('path', { 'class': 'face', 'd': d }));
+    const text = svg_element('text', { 'x': 50 + side * radius, 'y': 50 });
+    text.textContent = label;
+    svg.appendChild(text);
+    button.appendChild(svg);
+    button.style.setProperty('--dot-x', end_x + '%');   // "used" dot, at the upper end
 }
 
 const JOG_WHEEL_USAGE = '0xff030001';
