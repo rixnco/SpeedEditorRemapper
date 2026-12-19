@@ -354,43 +354,11 @@ void Cli::update()
             break;
           }
           case 'A': // Cursor UP
-          {
-            if(_history_idx==_history_cnt) break;
-
-            if(_history_idx==0)
-            {
-              // Store current cmd buffer to history_head
-              memclr(_history[_history_head], _CMD_MAX_LEN+1);
-              strncpy(_history[_history_head], _cmd, _CMD_MAX_LEN);
-            }
-            ++_history_idx;
-
-            // Copy history cmd to current cmd buffer
-            memclr(_cmd, _CMD_MAX_LEN+1);
-            uint16_t idx = (_history_head-_history_idx+_HISTORY_DEPTH) % _HISTORY_DEPTH;
-            strncpy(_cmd, _history[idx], _CMD_MAX_LEN);
-            
-            _cmd_len = strlen(_cmd);
-            _cmd_idx = _cmd_len;
-            _showHistory();
+            if(_history_idx<_history_cnt) _recallHistory(_history_idx+1);
             break;
-          }
           case 'B': // Cursor DOWN
-          {
-            if(_history_idx==0) break;
-
-            --_history_idx;
-
-            // Copy history cmd to current cmd buffer
-            memclr(_cmd, _CMD_MAX_LEN+1);
-            uint16_t idx = (_history_head-_history_idx+_HISTORY_DEPTH) % _HISTORY_DEPTH;
-            strncpy(_cmd, _history[idx], _CMD_MAX_LEN);
-            
-            _cmd_len = strlen(_cmd);
-            _cmd_idx = _cmd_len;
-            _showHistory();
+            if(_history_idx>0) _recallHistory(_history_idx-1);
             break;
-          }
           case 'C': // Cursor RIGHT
             if(_cmd_idx<_cmd_len) {
               ++_cmd_idx;
@@ -418,6 +386,12 @@ void Cli::update()
                 break;
               case 3: // delete
                 _delete();
+                break;
+              case 5: // Page up: oldest command
+                _recallHistory(_history_cnt);
+                break;
+              case 6: // Page down: back to the line being typed
+                _recallHistory(0);
                 break;
               case 4: // End
               case 8: // End
@@ -490,9 +464,25 @@ void Cli::_updateCursor()
   _updateCursor(_cmd_idx);
 }
 
-// Shows the command line taken from the history, in place of the current one.
-void Cli::_showHistory()
+// Replaces the command line by entry idx of the history: 1 is the last
+// command, _history_cnt the oldest one, 0 the line that was being typed.
+void Cli::_recallHistory(uint8_t idx)
 {
+  if(idx==_history_idx) return;
+  if(_history_idx==0)
+  {
+    // Store current cmd buffer to history_head
+    memclr(_history[_history_head], _CMD_MAX_LEN+1);
+    strncpy(_history[_history_head], _cmd, _CMD_MAX_LEN);
+  }
+  _history_idx = idx;
+
+  // Copy history cmd to current cmd buffer
+  memclr(_cmd, _CMD_MAX_LEN+1);
+  strncpy(_cmd, _history[(_history_head-_history_idx+_HISTORY_DEPTH) % _HISTORY_DEPTH], _CMD_MAX_LEN);
+  _cmd_len = strlen(_cmd);
+  _cmd_idx = _cmd_len;
+
   if(_positionKnown()) {
     _updateCursor();      // scrolls if needed
     _setCursor(_cmd_x_start, _cmd_y_start);

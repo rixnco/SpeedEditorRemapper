@@ -40,7 +40,7 @@ protected:
   void _updateCursor(uint16_t idx);
   void _moveCursor(uint16_t idx);
   bool _positionKnown() const { return _screen_w && _cmd_x_start; }
-  void _showHistory();
+  void _recallHistory(uint8_t idx);
   void _discardInput();
 
   void _delete();
