@@ -97,6 +97,20 @@
 #endif
 
 
+// Firmware version and build of the Speed Editor reported to the host, in
+// the feature report 1 and, for the build, as "BuildId" on the vendor
+// interface. The Speed Editor itself is not changed.
+//   0: those of the Speed Editor (default)
+//   APP_SED_FW_VERSION: 0xMMmmrr, e.g. 0x010502 for 1.5.2
+//   APP_SED_FW_BUILD:   e.g. 0x7b25024d
+#ifndef APP_SED_FW_VERSION
+#define APP_SED_FW_VERSION 0
+#endif
+#ifndef APP_SED_FW_BUILD
+#define APP_SED_FW_BUILD 0
+#endif
+
+
 #if !APP_USB_CDC_ENABLED && APP_CLI_ENABLED
 #error "APP_CLI_ENABLED=1 needs APP_USB_CDC_ENABLED=1: the CLI runs on the USB serial port"
 #endif

@@ -678,6 +678,14 @@ void loop()
         DBG_ERROR(BLE_SED, "Report 1-3 not read (%u bytes instead of 7), default BuildId used\n", len);
       }
     }
+#if APP_SED_FW_BUILD
+    sed_set_build_id(APP_SED_FW_BUILD);
+    DBG_INFO(USB, "Build reported to the host: %08lx\n", (unsigned long) APP_SED_FW_BUILD);
+#endif
+#if APP_SED_FW_VERSION
+    DBG_INFO(USB, "Firmware version reported to the host: %u.%u.%u\n", (APP_SED_FW_VERSION >> 16) & 0xFF,
+             (APP_SED_FW_VERSION >> 8) & 0xFF, APP_SED_FW_VERSION & 0xFF);
+#endif
 
     // Initial battery status, later updated by report 7 notifications.
     if(batt_input_report) {
@@ -1341,6 +1349,22 @@ void ble_discovery(uint16_t conn_handle)
 }
 
 
+// Replaces the firmware version and build in a feature report 1, see
+// APP_SED_FW_VERSION and APP_SED_FW_BUILD.
+static void override_firmware(uint8_t* report, uint16_t len)
+{
+  if(len < 7) return;
+#if APP_SED_FW_BUILD
+  const uint32_t build = APP_SED_FW_BUILD;
+  memcpy(report, &build, sizeof(build));      // little-endian
+#endif
+#if APP_SED_FW_VERSION
+  report[4] = (APP_SED_FW_VERSION >> 16) & 0xFF;
+  report[5] = (APP_SED_FW_VERSION >> 8) & 0xFF;
+  report[6] = APP_SED_FW_VERSION & 0xFF;
+#endif
+}
+
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
@@ -1369,6 +1393,7 @@ uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_typ
       break;
     }
   }
+  if(report_id==1 && report_type==HID_REPORT_TYPE_FEATURE) override_firmware(buffer, len);
   DBG_TRACE(USB_HID, "getReport: %d - %d: ", report_id, report_type);
   for(int t=0; t<len; ++t)
   {
