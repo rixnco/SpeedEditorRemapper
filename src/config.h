@@ -48,8 +48,8 @@
 #define DEBUG_LEVEL_OFF     0   // no traces
 #define DEBUG_LEVEL_ERROR   1   // failures, what is dropped
 #define DEBUG_LEVEL_INFO    2   // main steps: connection, USB, config
-#define DEBUG_LEVEL_DEBUG   3   // details: discovery, requests, keys, jog, CLI commands
-#define DEBUG_LEVEL_TRACE   4   // content of every report, LEDs, bond key (BLE)
+#define DEBUG_LEVEL_DEBUG   3   // details: discovery, requests, keys, jog, mappings, LEDs, CLI commands
+#define DEBUG_LEVEL_TRACE   4   // content of every report, every LED write, bond key (BLE)
 
 // Bluetooth side: connection, discovery, authentication, notifications
 // ([BLE], [BLE][SED], [BLE][HID], [BLE][DIS])

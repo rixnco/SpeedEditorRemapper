@@ -33,6 +33,10 @@ static uint8_t  sent_jog_leds = 0;
 static uint32_t last_write_ms = 0;
 static bool     written_once = false;
 
+// Last state traced, without the blinking.
+static uint32_t traced_leds = 0;
+static uint8_t  traced_jog_leds = 0;
+
 void led_init(void)
 {
   taskENTER_CRITICAL();
@@ -46,6 +50,8 @@ void led_init(void)
   blink_bit = 0;
   sent_leds = 0;
   sent_jog_leds = 0;
+  traced_leds = 0;
+  traced_jog_leds = 0;
   written_once = false;
 }
 
@@ -125,6 +131,8 @@ void led_task(uint32_t now, led_write_fn write)
   uint32_t leds = (resolve & ~overlay_mask) | overlay_value;
   uint8_t  jog_leds = (resolve_jog & ~overlay_jog_mask) | overlay_jog_value;
 
+  const uint32_t steady_leds = leds;     // without the blinking, for the traces
+
   // Blink: inverted during the even half-periods, so it is seen
   // whether the LED is normally on or off, and ends as it should be.
   if(blink_bit && (((now - blink_start) / LED_BLINK_HALF_PERIOD_MS) & 1) == 0)
@@ -142,9 +150,20 @@ void led_task(uint32_t now, led_write_fn write)
     if(write(SE_LED_REPORT_ID, (const uint8_t*) &leds, sizeof(leds)))
     {
       sent_leds = leds;
-      DBG_TRACE(APP_LED, "0x%05lX (Resolve 0x%05lX, overlay 0x%05lX/0x%05lX)\n",
-                 (unsigned long) leds, (unsigned long) resolve,
-                 (unsigned long) overlay_value, (unsigned long) overlay_mask);
+      // DEBUG: real changes only. TRACE: also the blinking and the same
+      // state written again.
+      bool changed = steady_leds != traced_leds;
+      traced_leds = steady_leds;
+      if(changed)
+      {
+        DBG_DEBUG(APP_LED, "0x%05lX (Resolve 0x%05lX, overlay 0x%05lX/0x%05lX)\n",
+                   (unsigned long) steady_leds, (unsigned long) resolve,
+                   (unsigned long) overlay_value, (unsigned long) overlay_mask);
+      }
+      if(!changed || leds != steady_leds)
+      {
+        DBG_TRACE(APP_LED, "write 0x%05lX%s\n", (unsigned long) leds, leds != steady_leds ? " (blink)" : "");
+      }
     }
     else if(dirty)
     {
@@ -163,7 +182,9 @@ void led_task(uint32_t now, led_write_fn write)
     if(write(SE_JOG_LED_REPORT_ID, &jog_leds, sizeof(jog_leds)))
     {
       sent_jog_leds = jog_leds;
-      DBG_TRACE(APP_LED, "jog 0x%02X\n", jog_leds);
+      if(jog_leds != traced_jog_leds) DBG_DEBUG(APP_LED, "jog 0x%02X\n", jog_leds);
+      else                            DBG_TRACE(APP_LED, "write jog 0x%02X\n", jog_leds);
+      traced_jog_leds = jog_leds;
     }
     else if(jog_dirty)
     {
