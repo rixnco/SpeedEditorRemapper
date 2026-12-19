@@ -203,16 +203,38 @@ void ble_reportCallback(BLEClientCharacteristic* chr, uint8_t* data, uint16_t le
 #define SED_VID 0x1EDB
 #define SED_PID 0xDA0E
 
-// Peers that turned out not to be a Speed Editor are remembered (until the
-// next MCU reset) so the scanner does not reconnect to them over and over.
-#define MAX_REJECTED_PEERS 8
-static uint8_t rejected_peers[MAX_REJECTED_PEERS][BLE_GAP_ADDR_LEN];
+// Peers the scanner must not connect to: for good (until the next MCU
+// reset) when they are not a Speed Editor, for PEER_RETRY_DELAY_MS when
+// they could not be identified (it may be the Speed Editor with a bad
+// link); other peers get their chance meanwhile.
+// Only used from the Bluefruit callback task.
+#define MAX_REJECTED_PEERS   8
+#define PEER_RETRY_DELAY_MS  5000
+typedef struct {
+  uint8_t  addr[BLE_GAP_ADDR_LEN];
+  bool     for_good;
+  uint32_t since;                  // ms
+} rejected_peer_t;
+static rejected_peer_t rejected_peers[MAX_REJECTED_PEERS];
 static uint8_t rejected_peers_count = 0;
 static uint8_t rejected_peers_next = 0;
 static volatile bool rejecting_peer = false;
 
+// Address of the last peer we tried to connect to: still known when the
+// link is lost before the peer is rejected.
+static uint8_t current_peer[BLE_GAP_ADDR_LEN];
+
+// A connection attempt is given up after this time (10 ms units), in case
+// the peer stopped advertising.
+#define CONNECT_TIMEOUT  500
+
 static bool is_rejected_peer(const uint8_t* addr);
-static void reject_peer(uint16_t conn_handle);
+static void reject_peer(uint16_t conn_handle, bool for_good);
+static void ble_event_callback(ble_evt_t* evt);
+
+// For the traces
+#define ADDR_FMT      "%02X:%02X:%02X:%02X:%02X:%02X"
+#define ADDR_ARGS(a)  (a)[5], (a)[4], (a)[3], (a)[2], (a)[1], (a)[0]
 
 typedef struct __attribute__((__packed__)) {
   uint8_t mod;
@@ -500,6 +522,7 @@ void setup() {
    * - Don't use active scan
    * - Start(timeout) with timeout = 0 will scan forever (until connected)
    */
+  Bluefruit.setEventCallback(ble_event_callback);      // connection attempt timeout
   Bluefruit.Scanner.setRxCallback(ble_scan_callback);
   Bluefruit.Scanner.restartOnDisconnect(true);
   Bluefruit.Scanner.setInterval(160, 80); // in unit of 0.625 ms
@@ -1054,15 +1077,23 @@ void ble_discovery(uint16_t conn_handle)
       DBG_DEBUG(DIS, "  pid: %04X\n", *(uint16_t*)(&buffer[3]));
       DBG_DEBUG(DIS, "  ver: %04X\n", *(uint16_t*)(&buffer[5]));
     }
-    uint16_t vid = 0, pid = 0;
-    if(count >= 5) {
-      memcpy(&vid, &buffer[1], sizeof(vid));
-      memcpy(&pid, &buffer[3], sizeof(pid));
+    if(count < 5)
+    {
+      // Nothing read: the link is probably bad or lost. It says nothing
+      // about the peer.
+      DBG_ERROR(DIS, "PNP_ID of " ADDR_FMT " not read - disconnecting, ignored for %u s\n",
+                ADDR_ARGS(current_peer), PEER_RETRY_DELAY_MS / 1000);
+      reject_peer(conn_handle, false);
+      return;
     }
+    uint16_t vid, pid;
+    memcpy(&vid, &buffer[1], sizeof(vid));
+    memcpy(&pid, &buffer[3], sizeof(pid));
     if(vid != SED_VID || pid != SED_PID)
     {
-      DBG_ERROR(DIS, "Not a Speed Editor (VID=%04X PID=%04X) - rejecting\n", vid, pid);
-      reject_peer(conn_handle);
+      DBG_ERROR(DIS, ADDR_FMT " is not a Speed Editor (VID=%04X PID=%04X) - disconnecting, ignored until reset\n",
+                ADDR_ARGS(current_peer), vid, pid);
+      reject_peer(conn_handle, true);
       return;
     }
 
@@ -1080,10 +1111,11 @@ void ble_discovery(uint16_t conn_handle)
     }
   }else
   {
-    DBG_ERROR(BLE, "Device Information Service...NOT FOUND\n");
-    // The Speed Editor exposes a Device Information Service: without it we
-    // cannot check VID/PID, so this is not the peripheral we are looking for.
-    reject_peer(conn_handle);
+    // The Speed Editor exposes a Device Information Service, but the
+    // discovery also fails when the link is bad.
+    DBG_ERROR(BLE, "Device Information Service of " ADDR_FMT " NOT FOUND - disconnecting, ignored for %u s\n",
+              ADDR_ARGS(current_peer), PEER_RETRY_DELAY_MS / 1000);
+    reject_peer(conn_handle, false);
     return;
   }
 
@@ -1142,6 +1174,7 @@ void ble_discovery(uint16_t conn_handle)
 
   delay(100);
   BLEConnection* conn = Bluefruit.Connection( conn_handle );
+  if(!conn) return;          // link lost: see ble_disconnect_callback()
   uint16_t mtu = Bluefruit.getMaxMtu(BLE_GAP_ROLE_CENTRAL);
   if(!conn->requestMtuExchange(mtu)) {
     DBG_ERROR(BLE, "Requesting MTU=%d...FAILED\n", mtu);
@@ -1298,12 +1331,37 @@ void ble_scan_callback(ble_gap_evt_adv_report_t* report)
 {
   if(is_rejected_peer(report->peer_addr.addr))
   {
-    // Known non Speed Editor device: ignore it and keep scanning.
+    // Ignored for now or for good: keep scanning.
     Bluefruit.Scanner.resume();
     return;
   }
-  // Connect to device with bleuart service in advertising
-  Bluefruit.Central.connect(report);
+  memcpy(current_peer, report->peer_addr.addr, BLE_GAP_ADDR_LEN);
+  DBG_INFO(BLE, "Connecting to " ADDR_FMT "...\n", ADDR_ARGS(current_peer));
+
+  // connect() uses the scan parameters, whose timeout is 0 (none): without
+  // one, a peer that stopped advertising would be waited for forever.
+  ble_gap_scan_params_t* params = Bluefruit.Scanner.getParams();
+  params->timeout = CONNECT_TIMEOUT;
+  bool ok = Bluefruit.Central.connect(report);
+  params->timeout = 0;
+  if(!ok)
+  {
+    DBG_ERROR(BLE, "Connection request refused, scanning again\n");
+    Bluefruit.Scanner.resume();
+  }
+}
+
+// Every BLE event, after Bluefruit has handled it (BLE task). Bluefruit
+// ignores the timeout of a connection attempt, which leaves the scanner
+// stopped.
+static void ble_event_callback(ble_evt_t* evt)
+{
+  if(evt->header.evt_id == BLE_GAP_EVT_TIMEOUT &&
+     evt->evt.gap_evt.params.timeout.src == BLE_GAP_TIMEOUT_SRC_CONN)
+  {
+    DBG_INFO(BLE, "No answer, scanning again\n");
+    Bluefruit.Scanner.start(0);
+  }
 }
 
 /**
@@ -1314,7 +1372,8 @@ void ble_connect_callback(uint16_t conn_handle)
 {
   BLEConnection* conn = Bluefruit.Connection(conn_handle);
 
-  DBG_INFO(BLE, "Connected\n");
+  DBG_INFO(BLE, "Connected to " ADDR_FMT "\n", ADDR_ARGS(current_peer));
+  if(!conn) return;          // already lost
 
   // HID device mostly require pairing/bonding
   if(!conn->bonded()) {
@@ -1359,7 +1418,7 @@ void ble_pairing_complete_callback(uint16_t conn_handle, uint8_t auth_status)
     DBG_ERROR(BLE, "Pairing...FAILED\n");
 
     // disconnect
-    conn->disconnect();
+    if(conn) conn->disconnect();
     return;
   }
 
@@ -1373,6 +1432,7 @@ void ble_pairing_complete_callback(uint16_t conn_handle, uint8_t auth_status)
 void ble_connection_secured_callback(uint16_t conn_handle)
 {
   BLEConnection* conn = Bluefruit.Connection(conn_handle);
+  if(!conn) return;          // already lost
 
   if ( !conn->secured() )
   {
@@ -1527,24 +1587,33 @@ static bool is_rejected_peer(const uint8_t* addr)
 {
   for(uint8_t t=0; t<rejected_peers_count; ++t)
   {
-    if(memcmp(rejected_peers[t], addr, BLE_GAP_ADDR_LEN)==0) return true;
+    const rejected_peer_t* p = &rejected_peers[t];
+    if(memcmp(p->addr, addr, BLE_GAP_ADDR_LEN)==0)
+    {
+      return p->for_good || millis() - p->since < PEER_RETRY_DELAY_MS;
+    }
   }
   return false;
 }
 
-static void reject_peer(uint16_t conn_handle)
+// Disconnects the current peer and ignores it, for good or for
+// PEER_RETRY_DELAY_MS.
+static void reject_peer(uint16_t conn_handle, bool for_good)
 {
-  BLEConnection* conn = Bluefruit.Connection(conn_handle);
-  if(conn)
+  rejected_peer_t* p = nullptr;
+  for(uint8_t t=0; t<rejected_peers_count; ++t)
   {
-    ble_gap_addr_t addr = conn->getPeerAddr();
-    if(!is_rejected_peer(addr.addr))
-    {
-      memcpy(rejected_peers[rejected_peers_next], addr.addr, BLE_GAP_ADDR_LEN);
-      rejected_peers_next = (rejected_peers_next+1) % MAX_REJECTED_PEERS;
-      if(rejected_peers_count < MAX_REJECTED_PEERS) ++rejected_peers_count;
-    }
+    if(memcmp(rejected_peers[t].addr, current_peer, BLE_GAP_ADDR_LEN)==0) p = &rejected_peers[t];
   }
+  if(!p)
+  {
+    p = &rejected_peers[rejected_peers_next];      // the oldest one when full
+    rejected_peers_next = (rejected_peers_next+1) % MAX_REJECTED_PEERS;
+    if(rejected_peers_count < MAX_REJECTED_PEERS) ++rejected_peers_count;
+    memcpy(p->addr, current_peer, BLE_GAP_ADDR_LEN);
+  }
+  p->for_good = for_good;
+  p->since = millis();
   rejecting_peer = true;
   Bluefruit.disconnect(conn_handle);
 }
