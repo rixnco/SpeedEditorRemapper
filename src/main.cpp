@@ -626,27 +626,27 @@ void loop()
     xQueueReset(msg_queue);
 
     // Trying to authenticate SpeedEditor
-    DBG_INFO(SED, "SpeedEditor Authentication...\n");
+    DBG_INFO(BLE_SED, "SpeedEditor Authentication...\n");
 
     uint8_t retry=MAX_AUTHENTICATION_RETRY;
     do
     {
       if(retry<MAX_AUTHENTICATION_RETRY)
       {
-        DBG_INFO(SED, "Retrying...\n");
+        DBG_INFO(BLE_SED, "Retrying...\n");
         delay(AUTHENTICATION_RETRY_DELAY_MS);
       }
       --retry;
       authenticated = sed_authentication();
       if(authenticated){
-        DBG_INFO(SED, "Authentication...OK\n");
+        DBG_INFO(BLE_SED, "Authentication...OK\n");
       } else {
-        DBG_ERROR(SED, "Authentication...FAILED\n");
+        DBG_ERROR(BLE_SED, "Authentication...FAILED\n");
       }
     } while(retry>0 && !authenticated);
         
     if(serial_feature_report && serial_feature_report->read(SERIAL_NUMBER, SERIAL_NUMBER_LEN)==SERIAL_NUMBER_LEN) {
-      DBG_INFO(SED, "SERIAL: %s\n", SERIAL_NUMBER);
+      DBG_INFO(BLE_SED, "SERIAL: %s\n", SERIAL_NUMBER);
       TinyUSBDevice.setSerialDescriptor((const char*)SERIAL_NUMBER);
     } else {
       TinyUSBDevice.setSerialDescriptor(nullptr);
@@ -657,7 +657,7 @@ void loop()
       uint8_t batt[2];
       if(batt_input_report->read(batt, sizeof(batt)) == sizeof(batt)) {
         sed_set_battery(batt[0], batt[1]);
-        DBG_INFO(SED, "Battery: %u%%%s\n", batt[1], batt[0] ? " (charging)" : "");
+        DBG_INFO(BLE_SED, "Battery: %u%%%s\n", batt[1], batt[0] ? " (charging)" : "");
       }
     }
 
@@ -824,9 +824,9 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_se_keys, out->se_keys, sizeof(sent_se_keys));
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB, "SED: ");
-      for(int t=0; t<ENGINE_MAX_KEYS; ++t) DBG_MORE(TRACE, USB, "%04X ", sent_se_keys[t]);
-      DBG_MORE(TRACE, USB, "\n");
+      DBG_TRACE(USB_HID, "SED: ");
+      for(int t=0; t<ENGINE_MAX_KEYS; ++t) DBG_MORE(TRACE, USB_HID, "%04X ", sent_se_keys[t]);
+      DBG_MORE(TRACE, USB_HID, "\n");
     }
   }
   if(memcmp(out->se_keys, sent_se_keys, sizeof(sent_se_keys))!=0) delivered = false;
@@ -842,9 +842,9 @@ static bool send_engine_outputs(const engine_output_t* out)
       sent_kbd_report = kbd_report;
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB, "KBD: %02X - ", kbd_report.mod);
-      for(int t=0; t<6; ++t) DBG_MORE(TRACE, USB, "0x%02X ", kbd_report.key[t]);
-      DBG_MORE(TRACE, USB, "(layers 0x%03X)\n", out->layer_mask);
+      DBG_TRACE(USB_HID, "KBD: %02X - ", kbd_report.mod);
+      for(int t=0; t<6; ++t) DBG_MORE(TRACE, USB_HID, "0x%02X ", kbd_report.key[t]);
+      DBG_MORE(TRACE, USB_HID, "(layers 0x%03X)\n", out->layer_mask);
     }
   }
   if(memcmp(&kbd_report, &sent_kbd_report, sizeof(kbd_report))!=0) delivered = false;
@@ -884,7 +884,7 @@ static bool send_engine_outputs(const engine_output_t* out)
       memcpy(sent_consumer, out->consumer, sizeof(sent_consumer));
       key_report_sent();
       comm_led_blink();
-      DBG_TRACE(USB, "CONSUMER: %04X %04X\n", sent_consumer[0], sent_consumer[1]);
+      DBG_TRACE(USB_HID, "CONSUMER: %04X %04X\n", sent_consumer[0], sent_consumer[1]);
     }
   }
   if(memcmp(out->consumer, sent_consumer, sizeof(sent_consumer))!=0) delivered = false;
@@ -1081,7 +1081,7 @@ void ble_discovery(uint16_t conn_handle)
       {
         BLEConnection* conn = Bluefruit.Connection(conn_handle);
         if(!conn || !conn->connected()) break;       // link lost
-        DBG_INFO(DIS, "PNP_ID not read, trying again (%u/%u)\n", t, PNP_ID_MAX_READS);
+        DBG_INFO(BLE_DIS, "PNP_ID not read, trying again (%u/%u)\n", t, PNP_ID_MAX_READS);
         delay(PNP_ID_READ_RETRY_MS);
       }
       memset(buffer, 0, sizeof(buffer));
@@ -1089,17 +1089,17 @@ void ble_discovery(uint16_t conn_handle)
     }
     if(count>=5)
     {
-      DBG_DEBUG(DIS, "PNP_ID:\n");
-      DBG_DEBUG(DIS, "  src: %d\n",   *(uint8_t*)(&buffer[0]));
-      DBG_DEBUG(DIS, "  vid: %04X\n", *(uint16_t*)(&buffer[1]));
-      DBG_DEBUG(DIS, "  pid: %04X\n", *(uint16_t*)(&buffer[3]));
-      DBG_DEBUG(DIS, "  ver: %04X\n", *(uint16_t*)(&buffer[5]));
+      DBG_DEBUG(BLE_DIS, "PNP_ID:\n");
+      DBG_DEBUG(BLE_DIS, "  src: %d\n",   *(uint8_t*)(&buffer[0]));
+      DBG_DEBUG(BLE_DIS, "  vid: %04X\n", *(uint16_t*)(&buffer[1]));
+      DBG_DEBUG(BLE_DIS, "  pid: %04X\n", *(uint16_t*)(&buffer[3]));
+      DBG_DEBUG(BLE_DIS, "  ver: %04X\n", *(uint16_t*)(&buffer[5]));
     }
     if(count < 5)
     {
       // Nothing read: the link is probably bad or lost. It says nothing
       // about the peer.
-      DBG_ERROR(DIS, "PNP_ID of " ADDR_FMT " not read - disconnecting, ignored for %u s\n",
+      DBG_ERROR(BLE_DIS, "PNP_ID of " ADDR_FMT " not read - disconnecting, ignored for %u s\n",
                 ADDR_ARGS(current_peer), PEER_RETRY_DELAY_MS / 1000);
       reject_peer(conn_handle, false);
       return;
@@ -1109,7 +1109,7 @@ void ble_discovery(uint16_t conn_handle)
     memcpy(&pid, &buffer[3], sizeof(pid));
     if(vid != SED_VID || pid != SED_PID)
     {
-      DBG_ERROR(DIS, ADDR_FMT " is not a Speed Editor (VID=%04X PID=%04X) - disconnecting, ignored until reset\n",
+      DBG_ERROR(BLE_DIS, ADDR_FMT " is not a Speed Editor (VID=%04X PID=%04X) - disconnecting, ignored until reset\n",
                 ADDR_ARGS(current_peer), vid, pid);
       reject_peer(conn_handle, true);
       return;
@@ -1119,13 +1119,13 @@ void ble_discovery(uint16_t conn_handle)
     memset(buffer, 0, sizeof(buffer));
     if ( clientDis.getManufacturer(buffer, sizeof(buffer)) )
     {
-      DBG_DEBUG(DIS, "Manufacturer: %s\n", buffer);
+      DBG_DEBUG(BLE_DIS, "Manufacturer: %s\n", buffer);
     }
     // read and print out Model Number
     memset(buffer, 0, sizeof(buffer));
     if ( clientDis.getModel(buffer, sizeof(buffer)) )
     {
-      DBG_DEBUG(DIS, "Model: %s\n", buffer);
+      DBG_DEBUG(BLE_DIS, "Model: %s\n", buffer);
     }
   }else
   {
@@ -1144,16 +1144,16 @@ void ble_discovery(uint16_t conn_handle)
     uint16_t count;
 
     count = Bluefruit.Discovery.discoverCharacteristic(conn_handle, chrs, sizeof(chrs)/sizeof(chrs[0]));
-    DBG_DEBUG(HID, "Found %d characteristics\n", count);
-    DBG_DEBUG(HID, "-HIDInfo\n");
-    DBG_DEBUG(HID, "-HIDReportMap\n");
+    DBG_DEBUG(BLE_HID, "Found %d characteristics\n", count);
+    DBG_DEBUG(BLE_HID, "-HIDInfo\n");
+    DBG_DEBUG(BLE_HID, "-HIDReportMap\n");
     for(int t=0; t<11; ++t)
     {
       if(chrs[t]->discovered())
       {
         delay(10); // Needed to give some time to the stack to finilized its internal processing.
         BLEClientHIDReportCharacteristic* pchr= (BLEClientHIDReportCharacteristic*)chrs[t];
-        DBG_DEBUG(HID, "-HIDReport[%d]: %d - %d\n", t, pchr->reportId(), pchr->reportType());
+        DBG_DEBUG(BLE_HID, "-HIDReport[%d]: %d - %d\n", t, pchr->reportId(), pchr->reportType());
         if(pchr->reportId()==1 && pchr->reportType()==3) identity_feature_report= pchr;
         if(pchr->reportId()==2 && pchr->reportType()==2) leds_output_report= pchr;
         if(pchr->reportId()==3 && pchr->reportType()==1) jog_input_report= pchr;
@@ -1177,7 +1177,7 @@ void ble_discovery(uint16_t conn_handle)
   // unconditionally by the authentication and the running loop.
   if(!key_input_report || !jog_input_report || !auth_feature_report)
   {
-    DBG_ERROR(HID, "Missing mandatory report(s): key=%d jog=%d auth=%d - disconnecting\n",
+    DBG_ERROR(BLE_HID, "Missing mandatory report(s): key=%d jog=%d auth=%d - disconnecting\n",
                key_input_report!=nullptr, jog_input_report!=nullptr, auth_feature_report!=nullptr);
     Bluefruit.disconnect(conn_handle);
     return;
@@ -1218,9 +1218,9 @@ void ble_discovery(uint16_t conn_handle)
 uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_type, uint8_t* buffer, uint16_t reqlen)
 {
 
-  DBG_TRACE(USB, "getReport: %u - %u - %u \n", report_id, report_type, reqlen);
+  DBG_TRACE(USB_HID, "getReport: %u - %u - %u \n", report_id, report_type, reqlen);
   if(state < READY) {
-    DBG_DEBUG(USB, "getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
+    DBG_DEBUG(USB_HID, "getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
     return 0;
   }
 
@@ -1240,12 +1240,12 @@ uint16_t usb_get_report_callback(uint8_t report_id, hid_report_type_t report_typ
       break;
     }
   }
-  DBG_TRACE(USB, "getReport: %d - %d: ", report_id, report_type);
+  DBG_TRACE(USB_HID, "getReport: %d - %d: ", report_id, report_type);
   for(int t=0; t<len; ++t)
   {
-    DBG_MORE(TRACE, USB, "%02X ", buffer[t]);
+    DBG_MORE(TRACE, USB_HID, "%02X ", buffer[t]);
   }
-  DBG_MORE(TRACE, USB, "\n");
+  DBG_MORE(TRACE, USB_HID, "\n");
  
   if(state!=RUNNING && report_id==6 && report_type==3 && buffer[0]==0x04 && buffer[1]==0x58 && buffer[2]==0x02)
   {
@@ -1262,7 +1262,7 @@ void usb_set_report_callback(uint8_t report_id, hid_report_type_t report_type, u
   
   if(state < READY) 
   {
-    DBG_DEBUG(USB, "setReport: %u - %u - %u - IGNORED\n", report_id, report_type, bufsize);
+    DBG_DEBUG(USB_HID, "setReport: %u - %u - %u - IGNORED\n", report_id, report_type, bufsize);
     return;
   }
 
@@ -1278,7 +1278,7 @@ void usb_set_report_callback(uint8_t report_id, hid_report_type_t report_type, u
   // from the loop task.
   if(report_type == HID_REPORT_TYPE_OUTPUT && led_set_resolve(report_id, buffer, bufsize))
   {
-    DBG_TRACE(USB, "setReport: %d - %d: LEDs\n", report_id, report_type);
+    DBG_TRACE(USB_HID, "setReport: %d - %d: LEDs\n", report_id, report_type);
     return;
   }
 
@@ -1297,18 +1297,18 @@ void usb_set_report_callback(uint8_t report_id, hid_report_type_t report_type, u
       else
       {
         g_stats.set_report_dropped++;
-        DBG_ERROR(USB, "setReport %u - %u: DROPPED (%s)\n", report_id, report_type,
+        DBG_ERROR(USB_HID, "setReport %u - %u: DROPPED (%s)\n", report_id, report_type,
                    bufsize > SET_REPORT_MAX_LEN ? "too long" : "queue full");
       }
       break;
     }
   }
 
-  DBG_TRACE(USB, "setReport: %d - %d: ", report_id, report_type);
+  DBG_TRACE(USB_HID, "setReport: %d - %d: ", report_id, report_type);
   for(int t=0; t<bufsize; ++t) {
-    DBG_MORE(TRACE, USB, "%02X ", buffer[t]);
+    DBG_MORE(TRACE, USB_HID, "%02X ", buffer[t]);
   }
-  DBG_MORE(TRACE, USB, "\n");
+  DBG_MORE(TRACE, USB_HID, "\n");
 }
 
 
@@ -1319,10 +1319,10 @@ uint16_t usb_kbd_get_report_callback(uint8_t report_id, hid_report_type_t report
   if(report_id == REPORT_ID_CONFIG && report_type == HID_REPORT_TYPE_FEATURE)
   {
     uint16_t len = config_handle_get(&usb_config_channel, buffer, reqlen);
-    DBG_DEBUG(CFG, "get: %u bytes\n", len);
+    DBG_DEBUG(APP_CFG, "get: %u bytes\n", len);
     return len;
   }
-  DBG_DEBUG(USB, "kbd getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
+  DBG_DEBUG(USB_HID, "kbd getReport: %u - %u - %u - IGNORED\n", report_id, report_type, reqlen);
   return 0;
 }
 
@@ -1332,7 +1332,7 @@ void usb_kbd_set_report_callback(uint8_t report_id, hid_report_type_t report_typ
 {
   if(report_id == REPORT_ID_CONFIG && report_type == HID_REPORT_TYPE_FEATURE)
   {
-    DBG_DEBUG(CFG, "set: version %u command %u (%u bytes)\n",
+    DBG_DEBUG(APP_CFG, "set: version %u command %u (%u bytes)\n",
                bufsize > 0 ? buffer[0] : 0, bufsize > 1 ? buffer[1] : 0, bufsize);
     config_handle_set(&usb_config_channel, buffer, bufsize);
   }
@@ -1528,14 +1528,14 @@ static bool sed_authentication(void)
   
   token.id=0;
   token.value=0;
-  DBG_DEBUG(SED, "Resetting Auth FSM   : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Resetting Auth FSM   : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
   delay(40);
   auth_feature_report->write_resp(&token, sizeof(challenge_t));
 
   
   delay(40);
   auth_feature_report->read(&challenge, sizeof(challenge_t));
-  DBG_DEBUG(SED, "Reading kbd challenge: %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Reading kbd challenge: %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
   if(challenge.id!=0)
   {
     return false;
@@ -1543,14 +1543,14 @@ static bool sed_authentication(void)
 
   token.id= 1;
   token.value=0;
-  DBG_DEBUG(SED, "Sending our challenge: %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Sending our challenge: %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
   delay(40);
   auth_feature_report->write_resp(&token, sizeof(challenge_t));
 
   
   delay(40);
   auth_feature_report->read(&token, sizeof(challenge_t));
-  DBG_DEBUG(SED, "Reading kbd response : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Reading kbd response : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
   if(token.id!=2)
   {
     return false;
@@ -1558,13 +1558,13 @@ static bool sed_authentication(void)
 
   challenge.id = 3;
   challenge.value = compute_auth(challenge.value);
-  DBG_DEBUG(SED, "Sending our response : %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Sending our response : %02X - %08lX%08lX\n", challenge.id, challenge.dwords[1], challenge.dwords[0]);
   delay(40);
   auth_feature_report->write_resp(&challenge, sizeof(challenge_t));
 
   delay(40);
   auth_feature_report->read(&token, sizeof(challenge_t));
-  DBG_DEBUG(SED, "Reading Auth result  : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
+  DBG_DEBUG(BLE_SED, "Reading Auth result  : %02X - %08lX%08lX\n", token.id, token.dwords[1], token.dwords[0]);
   if(token.id!=4)
   {
     return false;

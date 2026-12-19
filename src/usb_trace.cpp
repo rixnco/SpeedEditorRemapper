@@ -45,9 +45,9 @@ void tud_vendor_rx_cb(uint8_t itf)
   uint32_t count;
   while((count = tud_vendor_n_read(itf, buf, sizeof(buf))) > 0)
   {
-    DBG_TRACE(USB, "Vendor%u OUT (%lu):", itf, (unsigned long)count);
-    for(uint32_t t=0; t<count; ++t) DBG_MORE(TRACE, USB, " %02X", buf[t]);
-    DBG_MORE(TRACE, USB, "\n");
+    DBG_TRACE(USB_VND, "itf%u OUT (%lu):", itf, (unsigned long)count);
+    for(uint32_t t=0; t<count; ++t) DBG_MORE(TRACE, USB_VND, " %02X", buf[t]);
+    DBG_MORE(TRACE, USB_VND, "\n");
   }
 }
 

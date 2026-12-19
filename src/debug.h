@@ -15,9 +15,10 @@
 //
 // Each module (BLE, USB, APP, CLI) has its level, APP_DEBUG_LEVEL_<module>
 // in config.h. DBG_ERROR(), DBG_INFO(), DBG_DEBUG() and DBG_TRACE() take
-// a prefix, then the arguments of printf(). The prefix is a module or one
-// of its parts, listed below, which follow the level of the module:
+// a tag, then the arguments of printf(). The tag is a module or one of its
+// parts, <module>_<part>, listed below, which follow the level of the module:
 //   DBG_INFO(BLE, "Connected\n");            -> "[BLE] Connected"
+//   DBG_INFO(BLE_HID, "Found\n");            -> "[BLE][HID] Found"
 // DBG_MORE(TRACE, BLE, ...) continues a line started with DBG_TRACE(BLE, ...).
 //
 // DBG_TASK() must be called regularly from loop(): with the USB Serial
@@ -97,19 +98,37 @@ template<typename... Args> static inline void dbg_discard(const Args&...) {}
 #define DBG_PRINTF(...)   DBG_SERIAL.printf(__VA_ARGS__)
 #endif
 
-// Prefixes other than the modules, and the module whose level they follow.
-#define APP_DEBUG_LEVEL_SED   APP_DEBUG_LEVEL_BLE   // Speed Editor: authentication, battery
-#define APP_DEBUG_LEVEL_HID   APP_DEBUG_LEVEL_BLE   // HID service of the Speed Editor
-#define APP_DEBUG_LEVEL_DIS   APP_DEBUG_LEVEL_BLE   // Device Information Service
-#define APP_DEBUG_LEVEL_DFU   APP_DEBUG_LEVEL_USB   // DFU requests from the host
-#define APP_DEBUG_LEVEL_CFG   APP_DEBUG_LEVEL_APP   // config: protocol, storage
-#define APP_DEBUG_LEVEL_MAP   APP_DEBUG_LEVEL_APP   // remapping engine
-#define APP_DEBUG_LEVEL_LED   APP_DEBUG_LEVEL_APP   // Speed Editor LEDs
+// Tag of a trace: its prefix, and the level of the module it belongs to.
+#define DBG_PREFIX_BLE            "[BLE] "
+#define DBG_PREFIX_USB            "[USB] "
+#define DBG_PREFIX_APP            "[APP] "
+#define DBG_PREFIX_CLI            "[CLI] "
 
-#define DBG_ERROR(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_ERROR) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
-#define DBG_INFO(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_INFO) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
-#define DBG_DEBUG(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_DEBUG) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
-#define DBG_TRACE(mod, fmt, ...)  do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_TRACE) DBG_PRINTF("[" #mod "] " fmt, ##__VA_ARGS__); } while(0)
-#define DBG_MORE(level, mod, ...) do { if(APP_DEBUG_LEVEL_##mod >= DEBUG_LEVEL_##level) DBG_PRINTF(__VA_ARGS__); } while(0)
+#define DBG_PREFIX_BLE_SED        "[BLE][SED] "   // Speed Editor: authentication, battery
+#define APP_DEBUG_LEVEL_BLE_SED   APP_DEBUG_LEVEL_BLE
+#define DBG_PREFIX_BLE_HID        "[BLE][HID] "   // HID service of the Speed Editor
+#define APP_DEBUG_LEVEL_BLE_HID   APP_DEBUG_LEVEL_BLE
+#define DBG_PREFIX_BLE_DIS        "[BLE][DIS] "   // Device Information Service
+#define APP_DEBUG_LEVEL_BLE_DIS   APP_DEBUG_LEVEL_BLE
+
+#define DBG_PREFIX_USB_HID        "[USB][HID] "   // reports exchanged with the host
+#define APP_DEBUG_LEVEL_USB_HID   APP_DEBUG_LEVEL_USB
+#define DBG_PREFIX_USB_DFU        "[USB][DFU] "   // DFU requests from the host
+#define APP_DEBUG_LEVEL_USB_DFU   APP_DEBUG_LEVEL_USB
+#define DBG_PREFIX_USB_VND        "[USB][VND] "   // vendor requests and data from the host
+#define APP_DEBUG_LEVEL_USB_VND   APP_DEBUG_LEVEL_USB
+
+#define DBG_PREFIX_APP_CFG        "[APP][CFG] "   // config: protocol, storage
+#define APP_DEBUG_LEVEL_APP_CFG   APP_DEBUG_LEVEL_APP
+#define DBG_PREFIX_APP_MAP        "[APP][MAP] "   // remapping engine
+#define APP_DEBUG_LEVEL_APP_MAP   APP_DEBUG_LEVEL_APP
+#define DBG_PREFIX_APP_LED        "[APP][LED] "   // Speed Editor LEDs
+#define APP_DEBUG_LEVEL_APP_LED   APP_DEBUG_LEVEL_APP
+
+#define DBG_ERROR(tag, fmt, ...)  do { if(APP_DEBUG_LEVEL_##tag >= DEBUG_LEVEL_ERROR) DBG_PRINTF(DBG_PREFIX_##tag fmt, ##__VA_ARGS__); } while(0)
+#define DBG_INFO(tag, fmt, ...)  do { if(APP_DEBUG_LEVEL_##tag >= DEBUG_LEVEL_INFO) DBG_PRINTF(DBG_PREFIX_##tag fmt, ##__VA_ARGS__); } while(0)
+#define DBG_DEBUG(tag, fmt, ...)  do { if(APP_DEBUG_LEVEL_##tag >= DEBUG_LEVEL_DEBUG) DBG_PRINTF(DBG_PREFIX_##tag fmt, ##__VA_ARGS__); } while(0)
+#define DBG_TRACE(tag, fmt, ...)  do { if(APP_DEBUG_LEVEL_##tag >= DEBUG_LEVEL_TRACE) DBG_PRINTF(DBG_PREFIX_##tag fmt, ##__VA_ARGS__); } while(0)
+#define DBG_MORE(level, tag, ...) do { if(APP_DEBUG_LEVEL_##tag >= DEBUG_LEVEL_##level) DBG_PRINTF(__VA_ARGS__); } while(0)
 
 #endif
