@@ -65,6 +65,8 @@ commit in `platformio.ini`.
 - **Clear bonds**: hold the user button during the first 2 seconds after
   boot (the LED flashes 4 times).
 - If the Speed Editor disconnects, the board resets and starts scanning again.
+- If the firmware crashes or hangs, the board resets by itself after 60 s at
+  most; the cause is traced on `Serial1`.
 
 ## Debug and build options
 

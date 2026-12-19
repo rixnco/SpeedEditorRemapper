@@ -23,6 +23,7 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "remap_engine.h"
 #include "led_overlay.h"
 #include "stats.h"
+#include "watchdog.h"
 #include "DavinciResolve_USBD_Vendor.h"
 #include "sed_auth.h"
 
@@ -363,6 +364,7 @@ void setup() {
   // Start Debug Serial Interface
   DBG_INIT();
   DBG_INFO(APP, "SpeedEditor Unleashed\n");
+  watchdog_report();
 
   // Initialize Internal File System
   InternalFS.begin();
@@ -547,6 +549,7 @@ void setup() {
   cli.begin(&Serial);
 #endif
 
+  watchdog_begin();
   DBG_DEBUG(APP, "Initialization...DONE\n");
 }
 
@@ -554,6 +557,7 @@ static bool led_state = LED_STATE_OFF;
 static uint32_t last_heartbeat_time=0;
 void loop()
 {
+  watchdog_task();
   DBG_TASK();
 
   // The nRF USB driver enables the D+ pull-up by itself as soon as VBUS is
