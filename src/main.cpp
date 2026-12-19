@@ -202,6 +202,9 @@ void ble_reportCallback(BLEClientCharacteristic* chr, uint8_t* data, uint16_t le
 // Only the DaVinci Resolve Speed Editor is accepted as peripheral.
 #define SED_VID 0x1EDB
 #define SED_PID 0xDA0E
+// Attempts to read the PNP ID on one connection
+#define PNP_ID_MAX_READS      3
+#define PNP_ID_READ_RETRY_MS  50
 
 // Peers the scanner must not connect to: for good (until the next MCU
 // reset) when they are not a Speed Editor, for PEER_RETRY_DELAY_MS when
@@ -1067,9 +1070,20 @@ void ble_discovery(uint16_t conn_handle)
     DBG_DEBUG(BLE, "Device Information Service...FOUND\n");
     char buffer[64+1];
     
-    memset(buffer, 0, sizeof(buffer));
-    uint16_t count;
-    if ( (count=clientDis.getChars(UUID16_CHR_PNP_ID, buffer, sizeof(buffer)))!=0 )
+    uint16_t count = 0;
+    for(uint8_t t=1; t<=PNP_ID_MAX_READS && count<5; ++t)
+    {
+      if(t>1)
+      {
+        BLEConnection* conn = Bluefruit.Connection(conn_handle);
+        if(!conn || !conn->connected()) break;       // link lost
+        DBG_INFO(DIS, "PNP_ID not read, trying again (%u/%u)\n", t, PNP_ID_MAX_READS);
+        delay(PNP_ID_READ_RETRY_MS);
+      }
+      memset(buffer, 0, sizeof(buffer));
+      count = clientDis.getChars(UUID16_CHR_PNP_ID, buffer, sizeof(buffer));
+    }
+    if(count>=5)
     {
       DBG_DEBUG(DIS, "PNP_ID:\n");
       DBG_DEBUG(DIS, "  src: %d\n",   *(uint8_t*)(&buffer[0]));
