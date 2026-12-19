@@ -346,6 +346,7 @@ Cli cli(6,CLI_LINE_MAX_LEN,&cli_commands, "$ ",banner);
 void reset_mcu(uint32_t gpregret=0);
 void task_running(void);
 static void link_lost_task(void);
+static void trace_state(void);
 static void set_report_task(uint32_t now);
 static void set_report_flush(void);
 static void ble_check_interval(uint32_t now);
@@ -574,6 +575,7 @@ void loop()
   watchdog_task();
   DBG_TASK();
 
+  trace_state();
   if(link_lost) link_lost_task();
 
   // The nRF USB driver enables the D+ pull-up by itself as soon as VBUS is
@@ -1073,6 +1075,20 @@ void task_running(void)
   led_set_overlay(out.led_mask, out.led_value, out.jog_led_mask, out.jog_led_value, out.layer_mask);
 }
 
+// Traces the changes of state. Loop task: the state is also changed by the
+// BLE and USB callbacks.
+static void trace_state(void)
+{
+  static const char* const names[] = { "UNKNOWN", "SCANNING", "DISCONNECTED", "CONNECTING", "CONNECTED",
+                                       "SECURED", "READY", "ATTACHING", "ATTACHED", "AUTHENTICATED", "RUNNING" };
+  static_assert(sizeof(names)/sizeof(names[0]) == RUNNING + 1, "one name per state_t");
+  static state_t traced = UNKNOWN;
+  state_t now = state;
+  if(now == traced) return;
+  DBG_DEBUG(APP, "State: %s -> %s\n", names[traced], names[now]);
+  traced = now;
+}
+
 // Loop task, once the link with the Speed Editor is lost: detaches the USB
 // device, forgets everything about the connection and scans again. The
 // config, the stats and the rejected peers are kept. Resets the MCU when
@@ -1081,6 +1097,7 @@ static void link_lost_task(void)
 {
   // From now on the USB callbacks do not use the Speed Editor any more.
   state = DISCONNECTED;
+  trace_state();
   authenticated = false;
   DBG_INFO(USB, "Detaching...\n");
   TinyUSBDevice.detach();
