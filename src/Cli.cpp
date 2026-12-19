@@ -237,8 +237,6 @@ void Cli::update()
             _history_idx = 0;
             _state = INIT;
 
-            DBG_PRINTF("Process cmd: _cmd_len=%d\n", _cmd_len);
-
             // Terminate command.
             _cmd[_cmd_len] = 0;
             
